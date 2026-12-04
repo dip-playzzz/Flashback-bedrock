@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0 (fork of BedrockReplay 0.1.4) - target: Minecraft Bedrock 1.26.66.01_RC0
+
+Changed
+- Renamed project/targets: FlashbackBedrock, libFlashbackBedrock.so, FlashbackBedrock.levipack.
+  Replay folder is now /sdcard/games/FlashbackBedrock (move old replays from .../BedrockReplay to keep them).
+- New resource-pack UUIDs so the fork can be installed next to BedrockReplay.
+- License: GPL-3.0-or-later; original MIT notice kept.
+- Signatures (src/runtime/SignaturePatterns.hpp), checked against libminecraftpe.so 1.26.66.01_RC0
+  (SHA-256 a696368983080442e88f829893cc6602c0fa01608d01351fb4102dc7406f9098):
+  - 54 of 56 already matched exactly once, unchanged.
+  - LevelDtor: an ADRP instruction byte changed (90 -> F0); now wildcarded.
+  - ReplayLoadedResourceDtor: two identical-shape functions now exist; pinned to the one whose calls go to
+    ReplayInternedStringDtor by matching its BL word (36 BB 95 95). This pin is build-specific and will need
+    refreshing on the next game update.
+  - Result: 56/56 unique (tools/verify_signatures.py).
+
+Added
+- tools/verify_signatures.py: reproduces the scanner's uniqueness rule against any libminecraftpe.so.
+
+Not verified (could not be checked without a disassembler or a device)
+- Hard-coded vtable indices and struct offsets in include/bedrocktools/sdk/offsets/* and Offsets.hpp
+  (for example ClientInstance::mLevelRenderer = 0x1B8, LevelGetPlayerList = 320).
+  A matching signature does not prove a field did not move.
+- No build was attempted (no NDK/network here) and nothing was run on a device.

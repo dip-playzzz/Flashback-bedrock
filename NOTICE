@@ -1,0 +1,22 @@
+flashback-bedrock
+=================
+Copyright (C) 2026 flashback-bedrock contributors. Licensed under the GNU GPL v3 (see LICENSE).
+
+This is a MODIFIED version of BedrockReplay 0.1.4 (see CHANGELOG.md for changes), as GPLv3 section 5(a) requires.
+
+Upstream and bundled material
+-----------------------------
+- BedrockReplay 0.1.4, MIT License, Copyright (c) 2026 Light  -> LICENSE-BedrockReplay-MIT
+  (MIT permits relicensing derivatives under GPLv3 provided this notice is kept.)
+- The include/bedrocktools SDK headers appear to descend from BedrockTools (MIT, Copyright (c) 2026 RadiantByte).
+  BedrockTools' own license file was not reproduced here; keep its notice if you copy more from it.
+- third_party/imgui (MIT, Omar Cornut and contributors), stb headers, Lucide icons (third_party/LUCIDE-LICENSE),
+  and the notices in third_party/SOURCE-LICENSE-NOTICES.txt.
+
+NOT VERIFIED - check before redistributing
+------------------------------------------
+- lib/libGlossHook.a is a prebuilt binary shipped with upstream. Its license and source were not included.
+  GPLv3 distribution of a combined work needs a compatible license for it.
+- resources/minecraft.ttf is probably Mojang's font; its redistribution terms were not verified.
+- assets/ images: provenance unknown.
+Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with them.
