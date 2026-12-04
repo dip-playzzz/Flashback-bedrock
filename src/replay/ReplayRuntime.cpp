@@ -198,11 +198,16 @@ bool installBlockChangedHook() {
     Dl_info image{};
     if (!target || !dladdr(target, &image) || !image.dli_fbase) return false;
     const auto imageBase = reinterpret_cast<std::uintptr_t>(image.dli_fbase);
-    constexpr std::uintptr_t BlockChangedOffset = 0x1037b010;
-    constexpr std::uintptr_t DimensionIdOffset = 0x103710f4;
+    constexpr std::uintptr_t BlockChangedOffset = 0x1037b558;  // 26.66 (was 0x1037b010)
+    constexpr std::uintptr_t DimensionIdOffset = 0x1037163c;  // 26.66 (was 0x103710f4)
+    const auto dimensionTarget = reinterpret_cast<std::uintptr_t>(table[bedrocktools::sdk::offsets::VTable::BlockSource_getDimensionId]);
     if (reinterpret_cast<std::uintptr_t>(target) != imageBase + BlockChangedOffset
-        || reinterpret_cast<std::uintptr_t>(table[bedrocktools::sdk::offsets::VTable::BlockSource_getDimensionId])
-            != imageBase + DimensionIdOffset) return false;
+        || dimensionTarget != imageBase + DimensionIdOffset) {
+        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "BlockChangedHook: offset mismatch fire=0x%lx dim=0x%lx",
+            static_cast<unsigned long>(reinterpret_cast<std::uintptr_t>(target) - imageBase),
+            static_cast<unsigned long>(dimensionTarget - imageBase));
+        return false;
+    }
     blockChangedHook = bedrocktools::hooks::install(target, reinterpret_cast<void*>(blockChangedDetour),
         reinterpret_cast<void**>(&blockChangedOriginal));
     return blockChangedHook != nullptr;
