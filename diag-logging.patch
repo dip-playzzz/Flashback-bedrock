@@ -1,0 +1,150 @@
+diff -ruN a/src/core/Runtime.cpp b/src/core/Runtime.cpp
+--- a/src/core/Runtime.cpp	2026-12-04 05:55:18.163935939 +0000
++++ b/src/core/Runtime.cpp	2026-12-04 05:55:18.213077549 +0000
+@@ -1,3 +1,4 @@
++#include <android/log.h>
+ #include "Runtime.hpp"
+ #include "GameHooks.hpp"
+ #include "core/memory/Hooks.hpp"
+@@ -64,9 +65,16 @@
+ bool Runtime::install() {
+     std::lock_guard lock(installMutex);
+     if (installed.load(std::memory_order_acquire)) return true;
+-    if (!resolved.load(std::memory_order_acquire) && !resolveSignatures()) return false;
+-    if (!gamehooks::install()) return false;
++    if (!resolved.load(std::memory_order_acquire) && !resolveSignatures()) {
++        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: signature resolution failed");
++        return false;
++    }
++    if (!gamehooks::install()) {
++        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: gamehooks::install failed");
++        return false;
++    }
+     if (!replay::ReplayRuntime::get().install()) {
++        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: ReplayRuntime::install failed");
+         gamehooks::uninstall();
+         return false;
+     }
+@@ -115,7 +123,10 @@
+         if (!minecraft) return true;
+         const bool ok = resolveSignatures();
+         dlclose(minecraft);
+-        if (!ok) return false;
++        if (!ok) {
++            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "enable: signature resolution failed");
++            return false;
++        }
+     }
+     return install();
+ }
+diff -ruN a/src/runtime/Scanner.cpp b/src/runtime/Scanner.cpp
+--- a/src/runtime/Scanner.cpp	2026-12-04 05:55:18.165241208 +0000
++++ b/src/runtime/Scanner.cpp	2026-12-04 05:55:18.212178953 +0000
+@@ -5,6 +5,7 @@
+ 
+ #include <bedrocktools/memory/Signatures.hpp>
+ 
++#include <android/log.h>
+ #include <array>
+ #include <atomic>
+ #include <cstring>
+@@ -24,6 +25,65 @@
+ 
+ using bedrocktools::memory::SignatureId;
+ 
++constexpr std::array<const char*, 56> SignatureNames{
++    "VersionString",
++    "NormalTick",
++    "Time",
++    "SetTime",
++    "LevelInit",
++    "LevelDtor",
++    "ActorManagerList",
++    "GetFov",
++    "ClientInstanceUpdate",
++    "ClientInstanceGetMinecraftGame",
++    "RenderLevel",
++    "LocalPlayerApplyTurnDelta",
++    "LocalPlayerSwing",
++    "ActorIsPlayer",
++    "ActorGetOrCreateUniqueID",
++    "ActorGetRuntimeID",
++    "LoopbackPacketSenderSendToServer",
++    "MinecraftPacketsCreatePacket",
++    "RenderChunkCoordinatorSetAllDirty",
++    "ResourcePacksInfoPacketHandle",
++    "ResourcePackStackPacketHandle",
++    "ItemInHandRendererRenderFirstPerson",
++    "NetworkStatisticsPacketSentTo",
++    "NetworkStatisticsPacketReceivedFrom",
++    "MinecraftGameCanStartLocalServer",
++    "MinecraftGameStartLocalServerAsync",
++    "LevelSettingsDefaultCtor",
++    "LevelSettingsCopyCtor",
++    "LevelSettingsDtor",
++    "SubChunkSerialize",
++    "LevelChunkSerializeBiomes",
++    "LevelChunkSerializeBorderBlocks",
++    "LevelChunkSerializeBlockEntities",
++    "LevelChunkSerializeBlockEntitiesForSubChunk",
++    "LevelChunkPopulateHeightMapDataForSubChunkPacket",
++    "ScreenControllerHandleEvent",
++    "LevelRendererPlayerSetupCamera",
++    "FrustumCullerSetFromMatrix",
++    "LevelRendererCameraPreRenderUpdate",
++    "LevelRendererPlayerUpdateViewArea",
++    "ClientInstanceGetRenderCameraComponent",
++    "ReplayLevelLoadBlockDefinitions",
++    "BlockDefinitionGroupRegisterBlocks",
++    "BlockDefinitionGroupDigestServerBlockProperties",
++    "BlockTypeRegistryFinalizeForRendering",
++    "GeometryGroupLoadModelPackFromStringSync",
++    "ReplayPacksInfoCollectKeys",
++    "ReplayResourceLocationCtor",
++    "ReplayMinEngineVersionFromString",
++    "ReplayInternedStringDtor",
++    "ReplayBlockFinalizeComponentStorage",
++    "ReplayLegacyBlockMaterialCtor",
++    "ReplayBlockCacheComponentData",
++    "ReplayActorRenderDispatcherRender",
++    "ReplayLoadAllPackResources",
++    "ReplayLoadedResourceDtor"
++};
++
+ constexpr std::array<SignatureId, 56> ActiveSignatures{
+     SignatureId::VersionString,
+     SignatureId::ReplayActorRenderDispatcherRender,
+@@ -177,7 +237,10 @@
+                 bedrocktools::core::rtti::virtualFunction("16ScreenController", 4));
+             gAddresses[id].store(address, std::memory_order_relaxed);
+             gAttempted[id].store(1U, std::memory_order_release);
+-            if (!address) return false;
++            if (!address) {
++                __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "ScreenController vtable lookup via RTTI failed");
++                return false;
++            }
+             continue;
+         }
+         Pattern pattern;
+@@ -219,6 +282,11 @@
+         if (matchesPerPattern[index] != 1U) gAddresses[id].store(0, std::memory_order_relaxed);
+         const auto address = gAddresses[id].load(std::memory_order_relaxed);
+         gAttempted[id].store(1U, std::memory_order_release);
++        if (address == 0) {
++            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "signature %s: %u match(es), expected exactly 1 (%s)",
++                id < SignatureNames.size() ? SignatureNames[id] : "?", static_cast<unsigned>(matchesPerPattern[index]),
++                patterns[index].required ? "required" : "optional");
++        }
+         if (patterns[index].required && address == 0) success = false;
+     }
+     return success;
+--- a/xmake.lua	2026-12-04 05:55:18.163781601 +0000
++++ b/xmake.lua	2026-12-04 05:55:18.213395297 +0000
+@@ -6,6 +6,7 @@
+ target("FlashbackBedrock")
+     set_kind("shared")
+     set_languages("c++20")
++    add_syslinks("log")
+     set_strip("all")
+     add_defines("ENTT_PACKED_PAGE=128", "ENTT_SPARSE_PAGE=2048", {public = true})
+ 

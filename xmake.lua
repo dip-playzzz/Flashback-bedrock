@@ -6,6 +6,7 @@ add_requires("entt v3.16.0")
 target("FlashbackBedrock")
     set_kind("shared")
     set_languages("c++20")
+    add_syslinks("log")
     set_strip("all")
     add_defines("ENTT_PACKED_PAGE=128", "ENTT_SPARSE_PAGE=2048", {public = true})
 

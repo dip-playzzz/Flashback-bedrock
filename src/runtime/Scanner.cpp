@@ -5,6 +5,7 @@
 
 #include <bedrocktools/memory/Signatures.hpp>
 
+#include <android/log.h>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -23,6 +24,65 @@ struct Segment {
 };
 
 using bedrocktools::memory::SignatureId;
+
+constexpr std::array<const char*, 56> SignatureNames{
+    "VersionString",
+    "NormalTick",
+    "Time",
+    "SetTime",
+    "LevelInit",
+    "LevelDtor",
+    "ActorManagerList",
+    "GetFov",
+    "ClientInstanceUpdate",
+    "ClientInstanceGetMinecraftGame",
+    "RenderLevel",
+    "LocalPlayerApplyTurnDelta",
+    "LocalPlayerSwing",
+    "ActorIsPlayer",
+    "ActorGetOrCreateUniqueID",
+    "ActorGetRuntimeID",
+    "LoopbackPacketSenderSendToServer",
+    "MinecraftPacketsCreatePacket",
+    "RenderChunkCoordinatorSetAllDirty",
+    "ResourcePacksInfoPacketHandle",
+    "ResourcePackStackPacketHandle",
+    "ItemInHandRendererRenderFirstPerson",
+    "NetworkStatisticsPacketSentTo",
+    "NetworkStatisticsPacketReceivedFrom",
+    "MinecraftGameCanStartLocalServer",
+    "MinecraftGameStartLocalServerAsync",
+    "LevelSettingsDefaultCtor",
+    "LevelSettingsCopyCtor",
+    "LevelSettingsDtor",
+    "SubChunkSerialize",
+    "LevelChunkSerializeBiomes",
+    "LevelChunkSerializeBorderBlocks",
+    "LevelChunkSerializeBlockEntities",
+    "LevelChunkSerializeBlockEntitiesForSubChunk",
+    "LevelChunkPopulateHeightMapDataForSubChunkPacket",
+    "ScreenControllerHandleEvent",
+    "LevelRendererPlayerSetupCamera",
+    "FrustumCullerSetFromMatrix",
+    "LevelRendererCameraPreRenderUpdate",
+    "LevelRendererPlayerUpdateViewArea",
+    "ClientInstanceGetRenderCameraComponent",
+    "ReplayLevelLoadBlockDefinitions",
+    "BlockDefinitionGroupRegisterBlocks",
+    "BlockDefinitionGroupDigestServerBlockProperties",
+    "BlockTypeRegistryFinalizeForRendering",
+    "GeometryGroupLoadModelPackFromStringSync",
+    "ReplayPacksInfoCollectKeys",
+    "ReplayResourceLocationCtor",
+    "ReplayMinEngineVersionFromString",
+    "ReplayInternedStringDtor",
+    "ReplayBlockFinalizeComponentStorage",
+    "ReplayLegacyBlockMaterialCtor",
+    "ReplayBlockCacheComponentData",
+    "ReplayActorRenderDispatcherRender",
+    "ReplayLoadAllPackResources",
+    "ReplayLoadedResourceDtor"
+};
 
 constexpr std::array<SignatureId, 56> ActiveSignatures{
     SignatureId::VersionString,
@@ -177,7 +237,10 @@ bool resolveSelectedUnlocked(const std::vector<std::size_t>& ids) {
                 bedrocktools::core::rtti::virtualFunction("16ScreenController", 4));
             gAddresses[id].store(address, std::memory_order_relaxed);
             gAttempted[id].store(1U, std::memory_order_release);
-            if (!address) return false;
+            if (!address) {
+                __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "ScreenController vtable lookup via RTTI failed");
+                return false;
+            }
             continue;
         }
         Pattern pattern;
@@ -219,6 +282,11 @@ bool resolveSelectedUnlocked(const std::vector<std::size_t>& ids) {
         if (matchesPerPattern[index] != 1U) gAddresses[id].store(0, std::memory_order_relaxed);
         const auto address = gAddresses[id].load(std::memory_order_relaxed);
         gAttempted[id].store(1U, std::memory_order_release);
+        if (address == 0) {
+            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "signature %s: %u match(es), expected exactly 1 (%s)",
+                id < SignatureNames.size() ? SignatureNames[id] : "?", static_cast<unsigned>(matchesPerPattern[index]),
+                patterns[index].required ? "required" : "optional");
+        }
         if (patterns[index].required && address == 0) success = false;
     }
     return success;

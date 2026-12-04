@@ -1,3 +1,4 @@
+#include <android/log.h>
 #include "Runtime.hpp"
 #include "GameHooks.hpp"
 #include "core/memory/Hooks.hpp"
@@ -64,9 +65,16 @@ bool Runtime::resolveSignatures() {
 bool Runtime::install() {
     std::lock_guard lock(installMutex);
     if (installed.load(std::memory_order_acquire)) return true;
-    if (!resolved.load(std::memory_order_acquire) && !resolveSignatures()) return false;
-    if (!gamehooks::install()) return false;
+    if (!resolved.load(std::memory_order_acquire) && !resolveSignatures()) {
+        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: signature resolution failed");
+        return false;
+    }
+    if (!gamehooks::install()) {
+        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: gamehooks::install failed");
+        return false;
+    }
     if (!replay::ReplayRuntime::get().install()) {
+        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: ReplayRuntime::install failed");
         gamehooks::uninstall();
         return false;
     }
@@ -115,7 +123,10 @@ bool Runtime::enable() {
         if (!minecraft) return true;
         const bool ok = resolveSignatures();
         dlclose(minecraft);
-        if (!ok) return false;
+        if (!ok) {
+            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "enable: signature resolution failed");
+            return false;
+        }
     }
     return install();
 }
