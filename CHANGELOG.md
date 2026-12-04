@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 - Minecraft Bedrock 1.26.66.01_RC0
+
+Fixed
+- Mod no longer fails to enable on 26.66: BlockSource::fireBlockChanged and getDimensionId hook
+  addresses updated (0x1037b558 / 0x1037163c, both +0x548 from the old build).
+- Free camera works again (confirmed on device).
+
+Added
+- Logcat tag "FlashbackBedrock": names the failing signature or install step.
+- Symbols are no longer stripped from the build.
+
+Known issues
+- If a hook ever fails to install, the cleanup path can crash inside GlossHook (hook delete).
+- Most vtable indices / struct offsets in include/bedrocktools/sdk are not verified for 26.66.
+  Verified so far: signatures (56/56), BlockSource vtable slots 18 and 64, LevelRendererPlayer camera fields.
+
 ## 0.2.0 (fork of BedrockReplay 0.1.4) - target: Minecraft Bedrock 1.26.66.01_RC0
 
 Changed

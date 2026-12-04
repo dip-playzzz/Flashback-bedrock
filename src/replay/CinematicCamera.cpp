@@ -722,15 +722,6 @@ void CinematicCamera::applyCamera(void* renderer, void* camera) {
                 mEditorCamera = editor;
                 pose = editor;
                 observed = editor;
-                {
-                    static int diagCounter = 0;
-                    if (movement && (movement->y != 0.0f || movement->x != 0.0f || movement->z != 0.0f) && (++diagCounter % 30) == 0) {
-                        __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock",
-                            "freecam: input=(%.2f,%.2f,%.2f) seed.y=%.2f out=(%.2f,%.2f,%.2f)",
-                            movement->x, movement->y, movement->z, seed.y,
-                            editor.position.x, editor.position.y, editor.position.z);
-                    }
-                }
             }
             mObservedCamera = observed;
         }
