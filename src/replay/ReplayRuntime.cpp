@@ -1,3 +1,4 @@
+#include <android/log.h>
 #include "ReplayRuntime.hpp"
 
 #include "CinematicCamera.hpp"
@@ -566,22 +567,28 @@ ReplayRuntime& ReplayRuntime::get() {
 
 bool ReplayRuntime::install() {
     if (mInstalled) return true;
-    const bool hooksReady = installHook(bedrocktools::memory::SignatureId::ScreenControllerHandleEvent, reinterpret_cast<void*>(screenHandleDetour), reinterpret_cast<void**>(&screenHandleOriginal), screenHandleHook)
-        && installHook(bedrocktools::memory::SignatureId::NetworkStatisticsPacketReceivedFrom, reinterpret_cast<void*>(packetReceivedDetour), reinterpret_cast<void**>(&packetReceivedOriginal), packetReceivedHook)
-        && installHook(bedrocktools::memory::SignatureId::NetworkStatisticsPacketSentTo, reinterpret_cast<void*>(packetSentDetour), reinterpret_cast<void**>(&packetSentOriginal), packetSentHook)
-        && installAvailableCommandsDispatchHook()
-        && content::install()
-        && installDecodedDispatchHooks(std::make_index_sequence<DecodedPacketIds.size()>{})
-        && installBlockChangedHook();
+    auto step = [](const char* name, bool ok) {
+        __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "FlashbackBedrock", "ReplayRuntime::install step %s: %s", name, ok ? "ok" : "FAILED");
+        return ok;
+    };
+    const bool hooksReady = step("ScreenControllerHandleEvent", installHook(bedrocktools::memory::SignatureId::ScreenControllerHandleEvent, reinterpret_cast<void*>(screenHandleDetour), reinterpret_cast<void**>(&screenHandleOriginal), screenHandleHook))
+        && step("PacketReceivedFrom", installHook(bedrocktools::memory::SignatureId::NetworkStatisticsPacketReceivedFrom, reinterpret_cast<void*>(packetReceivedDetour), reinterpret_cast<void**>(&packetReceivedOriginal), packetReceivedHook))
+        && step("PacketSentTo", installHook(bedrocktools::memory::SignatureId::NetworkStatisticsPacketSentTo, reinterpret_cast<void*>(packetSentDetour), reinterpret_cast<void**>(&packetSentOriginal), packetSentHook))
+        && step("AvailableCommandsDispatch", installAvailableCommandsDispatchHook())
+        && step("content::install", content::install())
+        && step("DecodedDispatchHooks", installDecodedDispatchHooks(std::make_index_sequence<DecodedPacketIds.size()>{}))
+        && step("BlockChangedHook", installBlockChangedHook());
     if (!hooksReady) {
         uninstall();
         return false;
     }
     installHook(bedrocktools::memory::SignatureId::LoopbackPacketSenderSendToServer, reinterpret_cast<void*>(sendToServerDetour), reinterpret_cast<void**>(&sendToServerOriginal), sendToServerHook);
+    __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "ReplayRuntime::install: ReplayVisuals::install begin");
     if (!ReplayVisuals::get().install()) {
         uninstall();
         return false;
     }
+    __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "ReplayRuntime::install: ReplayUi::installInput begin");
     ReplayUi::get().installInput();
     bedrocktools::events::bus().subscribe<bedrocktools::events::FrameEvent>([](auto&) {
         CinematicCamera::get().beginRenderFrame();
