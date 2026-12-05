@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 - Launcher menu integration
+
+Added
+- LeviLauncher Mod Menu module "Recordings" (on/off switch) with two settings: show the top-left pill,
+  show the record button on the pause screen.
+- A launcher-drawn "Recordings" HUD button, so it can be moved in the launcher's own HUD/control editor.
+  It opens the Recordings screen.
+- Pause screen: a Start / Stop / Resume recording button (no more /record commands needed).
+- Registration uses dlopen/dlsym on the already-loaded libpreloader.so; if the launcher lacks the API the mod
+  still loads and the ImGui pill keeps working. Logcat tag FlashbackBedrock, lines starting "modmenu:".
+
+Known issues
+- Not device-tested. Unknown whether the launcher HUD button is visible on the title screen, and whether saved
+  settings are re-applied at startup (defaults: on).
+- Recording start/stop run on the launcher's touch thread; stopping saves the file there.
+- third_party/levilauncher-sdk headers: upstream license not verified (see its README).
+
 ## 0.2.3 - Recordings pill, no resource pack
 
 Changed

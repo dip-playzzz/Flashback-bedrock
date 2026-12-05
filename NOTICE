@@ -23,3 +23,6 @@ NOT VERIFIED - check before redistributing
   version, and its compatibility with GPLv3, still need checking (only CC BY-SA 4.0 is officially one-way compatible).
 - assets/ images: provenance unknown.
 Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with them.
+
+- third_party/levilauncher-sdk/pl/{ModMenu,Export}.hpp: LeviLauncher (LeviLaunchroid) preloader SDK headers,
+  copied from the LeviVC example mod. Upstream is reported to be Apache-2.0; not yet verified. See that folder's README.

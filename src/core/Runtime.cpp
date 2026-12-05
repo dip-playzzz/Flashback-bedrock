@@ -1,4 +1,6 @@
 #include <android/log.h>
+#include "runtime/ModMenuBridge.hpp"
+#include "replay/ReplayUi.hpp"
 #include "Runtime.hpp"
 #include "GameHooks.hpp"
 #include "core/memory/Hooks.hpp"
@@ -90,6 +92,7 @@ void Runtime::minecraftLoaded() {
 bool Runtime::load(JavaVM* vm, const PLModInfo* info) {
     if (!vm || !info || info->size < sizeof(PLModInfo) || !info->mod_root_path) return false;
     const std::filesystem::path root(info->mod_root_path);
+    mModId = info->mod_id ? info->mod_id : "";
     mResourceDirectory = root / "resources";
     mConfigDirectory = root / "config";
     std::error_code error;
@@ -114,8 +117,13 @@ bool Runtime::load(JavaVM* vm, const PLModInfo* info) {
     return true;
 }
 
+void Runtime::registerLauncherMenu() {
+    modmenu::registerAll(mModId, [] { replay::ReplayUi::get().requestBrowserOpen(); });
+}
+
 bool Runtime::enable() {
     enabled.store(true, std::memory_order_release);
+    registerLauncherMenu();
     replay::ReplayRuntime::get().setEnabled(true);
     if (!resolved.load(std::memory_order_acquire)) {
         auto name = "libminecraftpe.so";
@@ -133,12 +141,14 @@ bool Runtime::enable() {
 
 bool Runtime::disable() {
     enabled.store(false, std::memory_order_release);
+    modmenu::unregisterAll();
     replay::ReplayRuntime::get().setEnabled(false);
     return true;
 }
 
 bool Runtime::unload() {
     enabled.store(false, std::memory_order_release);
+    modmenu::unregisterAll();
     replay::ReplayRuntime::get().setEnabled(false);
     replay::ReplayRuntime::get().uninstall();
     gamehooks::uninstall();

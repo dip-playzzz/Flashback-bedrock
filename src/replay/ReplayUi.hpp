@@ -77,8 +77,10 @@ private:
     void ensureImGui(float displayWidth, float displayHeight);
     void resetImGui(void* context);
     void drawBrowser();
-    void drawPill();
+    void drawPill(bool recordingButton);
     bool pillWanted() const;
+    bool pauseButtonWanted() const;
+    void toggleRecording();
     bool onPillTouch(const pl::input::TouchEvent& event);
     void drawReplayControls();
     void drawAdvancedControls();
@@ -117,6 +119,7 @@ private:
     std::atomic<float> mPillMaxX{0.0f};
     std::atomic<float> mPillMaxY{0.0f};
     std::atomic_int mPillPointer{-1};
+    std::atomic_int mPillAction{0};
     std::atomic_bool mEditMode{false};
     std::atomic_bool mReplayControlsHidden{false};
     std::atomic_bool mEditAutoPausePending{false};

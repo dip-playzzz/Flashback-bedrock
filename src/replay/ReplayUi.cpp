@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <android/log.h>
+#include "runtime/ModMenuBridge.hpp"
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -2367,8 +2368,10 @@ void ReplayUi::frame() {
     const bool recording = recorderState == ReplayRecorder::State::Recording || recorderState == ReplayRecorder::State::Paused;
     const bool browser = browserVisible();
     const bool replay = activeReplayState(ReplayPlayer::get().state());
+    const bool pauseButton = pauseButtonWanted();
     const bool pill = pillWanted();
-    if (!pill) mPillVisible.store(false, std::memory_order_release);
+    const bool overlay = pill || pauseButton;
+    if (!overlay) mPillVisible.store(false, std::memory_order_release);
     {
         static int lastFlags = -2;
         const auto hudFlag = bedrockreplay::input::hudScreenOpen();
@@ -2382,7 +2385,7 @@ void ReplayUi::frame() {
                 flags / 100, (flags / 10) % 10, flags % 10, pill ? 1 : 0);
         }
     }
-    if (!browser && !replay && !recording && !pill) {
+    if (!browser && !replay && !recording && !overlay) {
         mRenderReady.store(false, std::memory_order_release);
         mAdvancedInputActive.store(false, std::memory_order_release);
         if (mAdvancedSceneTexture && reinterpret_cast<void*>(eglGetCurrentContext()) == mEglContext)
@@ -2411,7 +2414,7 @@ void ReplayUi::frame() {
     }
 
     if (recording) captureReplayPreview(width, height);
-    if (!browserVisible() && !replay && !pill) {
+    if (!browserVisible() && !replay && !overlay) {
         mRenderReady.store(false, std::memory_order_release);
         return;
     }
@@ -2427,7 +2430,8 @@ void ReplayUi::frame() {
     drainInput();
     ImGui::NewFrame();
     if (browserVisible()) drawBrowser();
-    else if (pill) drawPill();
+    else if (pauseButton) drawPill(true);
+    else if (pill) drawPill(false);
     drawReplayControls();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -2453,6 +2457,7 @@ bool ReplayUi::recentlyRendered() const noexcept {
 }
 
 bool ReplayUi::pillWanted() const {
+    if (!modmenu::moduleEnabled() || !modmenu::pillEnabled()) return false;
     if (browserVisible()) return false;
     if (activeReplayState(ReplayPlayer::get().state())) return false;
     const auto recorderState = ReplayRecorder::get().state();
@@ -2464,10 +2469,57 @@ bool ReplayUi::pillWanted() const {
     return !*hud && !*pause;
 }
 
-void ReplayUi::drawPill() {
+bool ReplayUi::pauseButtonWanted() const {
+    if (!modmenu::moduleEnabled() || !modmenu::pauseButtonEnabled()) return false;
+    if (browserVisible()) return false;
+    if (activeReplayState(ReplayPlayer::get().state())) return false;
+    if (ReplayExporter::get().active()) return false;
+    const auto pause = bedrockreplay::input::pauseMenuOpen();
+    return pause && *pause;
+}
+
+void ReplayUi::toggleRecording() {
+    auto& recorder = ReplayRecorder::get();
+    switch (recorder.state()) {
+    case ReplayRecorder::State::Idle:
+    case ReplayRecorder::State::Paused:
+        recorder.start();
+        break;
+    case ReplayRecorder::State::Recording:
+        recorder.stop();
+        break;
+    default:
+        break;
+    }
+}
+
+void ReplayUi::drawPill(bool recordingButton) {
     const float scale = uiScale();
     auto* draw = ImGui::GetForegroundDrawList();
     const char* label = "Recordings";
+    ImU32 dotColor = ColorAccent;
+    bool stopShape = false;
+    if (recordingButton) {
+        switch (ReplayRecorder::get().state()) {
+        case ReplayRecorder::State::Recording:
+            label = "Stop recording";
+            dotColor = IM_COL32(229, 88, 106, 255);
+            stopShape = true;
+            break;
+        case ReplayRecorder::State::Paused:
+            label = "Resume recording";
+            dotColor = IM_COL32(229, 88, 106, 255);
+            break;
+        case ReplayRecorder::State::Idle:
+            label = "Start recording";
+            dotColor = IM_COL32(229, 88, 106, 255);
+            break;
+        default:
+            label = "Please wait";
+            break;
+        }
+    }
+    mPillAction.store(recordingButton ? 1 : 0, std::memory_order_release);
     const ImVec2 textSize = ImGui::CalcTextSize(label);
     const float height = 42.0f * scale;
     const float dot = 22.0f * scale;
@@ -2478,8 +2530,9 @@ void ReplayUi::drawPill() {
     draw->AddRectFilled(minimum, maximum, pressed ? IM_COL32(34, 46, 60, 245) : IM_COL32(18, 24, 32, 238), height * 0.5f);
     draw->AddRect(minimum, maximum, ColorBorder, height * 0.5f, 0, 1.0f);
     const ImVec2 center(minimum.x + 14.0f * scale + dot * 0.5f, minimum.y + height * 0.5f);
-    draw->AddCircleFilled(center, dot * 0.5f, ColorAccent, 24);
-    draw->AddCircleFilled(center, dot * 0.2f, IM_COL32(10, 22, 36, 255), 16);
+    draw->AddCircleFilled(center, dot * 0.5f, dotColor, 24);
+    if (stopShape) draw->AddRectFilled(ImVec2(center.x - dot * 0.2f, center.y - dot * 0.2f), ImVec2(center.x + dot * 0.2f, center.y + dot * 0.2f), IM_COL32(10, 22, 36, 255), 2.0f);
+    else draw->AddCircleFilled(center, dot * 0.2f, IM_COL32(10, 22, 36, 255), 16);
     draw->AddText(ImVec2(center.x + dot * 0.5f + 10.0f * scale, minimum.y + (height - textSize.y) * 0.5f), ColorText, label);
     mPillMinX.store(minimum.x, std::memory_order_release);
     mPillMinY.store(minimum.y, std::memory_order_release);
@@ -2500,7 +2553,10 @@ bool ReplayUi::onPillTouch(const pl::input::TouchEvent& event) {
     if (pointer < 0 || pointer != event.pointerId) return false;
     if (event.action == ActionUp) {
         mPillPointer.store(-1, std::memory_order_release);
-        if (inside) requestBrowserOpen();
+        if (inside) {
+            if (mPillAction.load(std::memory_order_acquire) == 1) toggleRecording();
+            else requestBrowserOpen();
+        }
     } else if (event.action == ActionCancel) {
         mPillPointer.store(-1, std::memory_order_release);
     }
