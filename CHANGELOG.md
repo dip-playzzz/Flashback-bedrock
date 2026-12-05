@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.3 - Recordings pill, no resource pack
+
+Changed
+- The bundled resource pack (and its big title-screen button) is removed. The mod now draws a small
+  "Recordings" pill itself, top-left, whenever no HUD or pause menu is open and nothing is recording/replaying.
+- The packaged .levipack no longer contains resources/minecraft_resource_packs.
+- Logcat (tag FlashbackBedrock) prints "screen flags hud=.. menu=.. pause=.." whenever the launcher's screen
+  flags change, to help restrict the pill to the main screen.
+
+Known issues
+- The pill uses only the launcher's HUD/pause flags, so it may also show on other non-world screens
+  (settings, play, store). Not yet restricted to the title screen.
+- A resource pack installed by an older version may remain on the device and still show the old button.
+
 ## 0.2.2 - UI: Recordings screen
 
 Changed

@@ -56,7 +56,7 @@ def write_package(
     library: Path,
     icon: Path,
     font: Path,
-    resource_packs: Path,
+    resource_packs: Path | None,
     behavior_packs: Path | None,
     version_header: Path,
     output: Path,
@@ -70,10 +70,12 @@ def write_package(
     if not version_header.is_file():
         raise FileNotFoundError(f"Version header not found: {version_header}")
 
-    resource_files = collect_pack_files(resource_packs, RESOURCE_PACK_ARCHIVE_ROOT, True)
+    resource_files = collect_pack_files(resource_packs, RESOURCE_PACK_ARCHIVE_ROOT, False)
     behavior_files = collect_pack_files(behavior_packs, BEHAVIOR_PACK_ARCHIVE_ROOT, False)
     bundled_files = resource_files + behavior_files
-    bundled_roots = [RESOURCE_PACK_ARCHIVE_ROOT]
+    bundled_roots = []
+    if resource_files:
+        bundled_roots.append(RESOURCE_PACK_ARCHIVE_ROOT)
     if behavior_files:
         bundled_roots.append(BEHAVIOR_PACK_ARCHIVE_ROOT)
     manifest = build_manifest(parse_version(version_header), library.name, bundled_roots)
@@ -116,7 +118,7 @@ def main() -> int:
     parser.add_argument("--library", required=True, type=Path)
     parser.add_argument("--icon", required=True, type=Path)
     parser.add_argument("--font", required=True, type=Path)
-    parser.add_argument("--resource-packs", required=True, type=Path)
+    parser.add_argument("--resource-packs", type=Path)
     parser.add_argument("--behavior-packs", type=Path)
     parser.add_argument("--version-header", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -126,7 +128,7 @@ def main() -> int:
             args.library.resolve(),
             args.icon.resolve(),
             args.font.resolve(),
-            args.resource_packs.resolve(),
+            args.resource_packs.resolve() if args.resource_packs else None,
             args.behavior_packs.resolve() if args.behavior_packs else None,
             args.version_header.resolve(),
             args.output.resolve(),

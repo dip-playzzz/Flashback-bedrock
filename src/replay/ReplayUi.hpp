@@ -77,6 +77,9 @@ private:
     void ensureImGui(float displayWidth, float displayHeight);
     void resetImGui(void* context);
     void drawBrowser();
+    void drawPill();
+    bool pillWanted() const;
+    bool onPillTouch(const pl::input::TouchEvent& event);
     void drawReplayControls();
     void drawAdvancedControls();
     void drawCameraMarkers(ImDrawList* draw, float left, float top, float right, float bottom,
@@ -108,6 +111,12 @@ private:
     std::atomic_bool mInputInstalled{false};
     std::atomic_bool mInputInstalling{false};
     std::atomic_bool mBrowserVisible{false};
+    std::atomic_bool mPillVisible{false};
+    std::atomic<float> mPillMinX{0.0f};
+    std::atomic<float> mPillMinY{0.0f};
+    std::atomic<float> mPillMaxX{0.0f};
+    std::atomic<float> mPillMaxY{0.0f};
+    std::atomic_int mPillPointer{-1};
     std::atomic_bool mEditMode{false};
     std::atomic_bool mReplayControlsHidden{false};
     std::atomic_bool mEditAutoPausePending{false};

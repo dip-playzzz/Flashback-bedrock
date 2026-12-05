@@ -18,6 +18,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <android/log.h>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -2366,7 +2367,22 @@ void ReplayUi::frame() {
     const bool recording = recorderState == ReplayRecorder::State::Recording || recorderState == ReplayRecorder::State::Paused;
     const bool browser = browserVisible();
     const bool replay = activeReplayState(ReplayPlayer::get().state());
-    if (!browser && !replay && !recording) {
+    const bool pill = pillWanted();
+    if (!pill) mPillVisible.store(false, std::memory_order_release);
+    {
+        static int lastFlags = -2;
+        const auto hudFlag = bedrockreplay::input::hudScreenOpen();
+        const auto menuFlag = bedrockreplay::input::showingMenu();
+        const auto pauseFlag = bedrockreplay::input::pauseMenuOpen();
+        const int flags = (hudFlag ? static_cast<int>(*hudFlag) + 1 : 0) * 100
+            + (menuFlag ? static_cast<int>(*menuFlag) + 1 : 0) * 10 + (pauseFlag ? static_cast<int>(*pauseFlag) + 1 : 0);
+        if (flags != lastFlags) {
+            lastFlags = flags;
+            __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "screen flags hud=%d menu=%d pause=%d (0=unknown 1=false 2=true) pill=%d",
+                flags / 100, (flags / 10) % 10, flags % 10, pill ? 1 : 0);
+        }
+    }
+    if (!browser && !replay && !recording && !pill) {
         mRenderReady.store(false, std::memory_order_release);
         mAdvancedInputActive.store(false, std::memory_order_release);
         if (mAdvancedSceneTexture && reinterpret_cast<void*>(eglGetCurrentContext()) == mEglContext)
@@ -2395,7 +2411,7 @@ void ReplayUi::frame() {
     }
 
     if (recording) captureReplayPreview(width, height);
-    if (!browserVisible() && !replay) {
+    if (!browserVisible() && !replay && !pill) {
         mRenderReady.store(false, std::memory_order_release);
         return;
     }
@@ -2411,6 +2427,7 @@ void ReplayUi::frame() {
     drainInput();
     ImGui::NewFrame();
     if (browserVisible()) drawBrowser();
+    else if (pill) drawPill();
     drawReplayControls();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -2435,10 +2452,66 @@ bool ReplayUi::recentlyRendered() const noexcept {
     return last != 0 && now >= last && now - last <= 500;
 }
 
+bool ReplayUi::pillWanted() const {
+    if (browserVisible()) return false;
+    if (activeReplayState(ReplayPlayer::get().state())) return false;
+    const auto recorderState = ReplayRecorder::get().state();
+    if (recorderState == ReplayRecorder::State::Recording || recorderState == ReplayRecorder::State::Paused) return false;
+    if (ReplayExporter::get().active()) return false;
+    const auto hud = bedrockreplay::input::hudScreenOpen();
+    const auto pause = bedrockreplay::input::pauseMenuOpen();
+    if (!hud || !pause) return false;
+    return !*hud && !*pause;
+}
+
+void ReplayUi::drawPill() {
+    const float scale = uiScale();
+    auto* draw = ImGui::GetForegroundDrawList();
+    const char* label = "Recordings";
+    const ImVec2 textSize = ImGui::CalcTextSize(label);
+    const float height = 42.0f * scale;
+    const float dot = 22.0f * scale;
+    const float width = 14.0f * scale + dot + 10.0f * scale + textSize.x + 20.0f * scale;
+    const ImVec2 minimum(22.0f * scale, 22.0f * scale);
+    const ImVec2 maximum(minimum.x + width, minimum.y + height);
+    const bool pressed = mPillPointer.load(std::memory_order_acquire) >= 0;
+    draw->AddRectFilled(minimum, maximum, pressed ? IM_COL32(34, 46, 60, 245) : IM_COL32(18, 24, 32, 238), height * 0.5f);
+    draw->AddRect(minimum, maximum, ColorBorder, height * 0.5f, 0, 1.0f);
+    const ImVec2 center(minimum.x + 14.0f * scale + dot * 0.5f, minimum.y + height * 0.5f);
+    draw->AddCircleFilled(center, dot * 0.5f, ColorAccent, 24);
+    draw->AddCircleFilled(center, dot * 0.2f, IM_COL32(10, 22, 36, 255), 16);
+    draw->AddText(ImVec2(center.x + dot * 0.5f + 10.0f * scale, minimum.y + (height - textSize.y) * 0.5f), ColorText, label);
+    mPillMinX.store(minimum.x, std::memory_order_release);
+    mPillMinY.store(minimum.y, std::memory_order_release);
+    mPillMaxX.store(maximum.x, std::memory_order_release);
+    mPillMaxY.store(maximum.y, std::memory_order_release);
+    mPillVisible.store(true, std::memory_order_release);
+}
+
+bool ReplayUi::onPillTouch(const pl::input::TouchEvent& event) {
+    const bool inside = event.x >= mPillMinX.load(std::memory_order_acquire) && event.x <= mPillMaxX.load(std::memory_order_acquire)
+        && event.y >= mPillMinY.load(std::memory_order_acquire) && event.y <= mPillMaxY.load(std::memory_order_acquire);
+    const int pointer = mPillPointer.load(std::memory_order_acquire);
+    if (event.action == ActionDown) {
+        if (!inside || pointer >= 0) return false;
+        mPillPointer.store(event.pointerId, std::memory_order_release);
+        return true;
+    }
+    if (pointer < 0 || pointer != event.pointerId) return false;
+    if (event.action == ActionUp) {
+        mPillPointer.store(-1, std::memory_order_release);
+        if (inside) requestBrowserOpen();
+    } else if (event.action == ActionCancel) {
+        mPillPointer.store(-1, std::memory_order_release);
+    }
+    return true;
+}
+
 bool ReplayUi::onTouch(const pl::input::TouchEvent& event) {
     const bool browser = browserVisible();
     const bool replay = activeReplayState(ReplayPlayer::get().state());
     const bool exporting = ReplayExporter::get().active();
+    if (!browser && !replay && !exporting && mPillVisible.load(std::memory_order_acquire) && recentlyRendered()) return onPillTouch(event);
     if ((!browser && !replay && !exporting) || (!exporting && !recentlyRendered())) return false;
     if (replay && !browser && !exporting && !mModalVisible.load(std::memory_order_acquire)
         && onAdvancedTouch(event)) return true;
