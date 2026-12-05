@@ -1,3 +1,4 @@
+#include <android/log.h>
 #include "ReplayPlayer.hpp"
 #include "ReplayActorAnimation.hpp"
 
@@ -1829,6 +1830,21 @@ void ReplayPlayer::onClientUpdate() {
             mLaunchPending = false;
             mStatus = "Starting replay world";
             launchNow = true;
+        }
+        if (mState == State::StartingWorld || mState == State::LoadingSnapshot) {
+            static auto lastDiag = std::chrono::steady_clock::time_point{};
+            static std::string lastDiagStatus;
+            const auto now = std::chrono::steady_clock::now();
+            if (mStatus != lastDiagStatus || now - lastDiag >= std::chrono::seconds(3)) {
+                lastDiagStatus = mStatus;
+                lastDiag = now;
+                __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock",
+                    "replay load: state=%d status='%s' levelInit=%d net=%d player=%d hudSeenClosed=%d cfgApplied=%d chunksDispatched=%d snapIdx=%zu/%zu",
+                    static_cast<int>(mState), mStatus.c_str(), mReplayLevelInitialized ? 1 : 0,
+                    mNetworkIdentifier ? 1 : 0, mLocalPlayer ? 1 : 0, mSawHudClosedAfterLaunch ? 1 : 0,
+                    mSnapshotConfigurationApplied ? 1 : 0, mSnapshotLevelChunksDispatched ? 1 : 0,
+                    static_cast<std::size_t>(mSnapshotPacketIndex), mReplay.snapshotPackets.size());
+            }
         }
         if (mSnapshotLoaded && mReplayLevelInitialized && mPlayerIndexStage < 4
             && !mSeekTarget && !mRewindTarget

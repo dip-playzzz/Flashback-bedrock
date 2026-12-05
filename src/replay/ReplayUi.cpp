@@ -1240,14 +1240,14 @@ void ReplayUi::drawReplayControls() {
             ImVec2(margin + 5.0f * scale, headerHeight * 0.73f), ColorAccent, 3.0f * scale);
         const float brandSize = 25.0f * scale;
         const ImVec2 brandPos(margin + 24.0f * scale, (headerHeight - brandSize) * 0.5f);
-        draw->AddText(font, brandSize, brandPos, ColorText, "BEDROCK");
-        const float brandFirstWidth = font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "BEDROCK").x;
+        draw->AddText(font, brandSize, brandPos, ColorText, "FLASHBACK");
+        const float brandFirstWidth = font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "FLASHBACK").x;
         draw->AddText(font, brandSize, ImVec2(brandPos.x + brandFirstWidth, brandPos.y),
-            ColorAccent, "REPLAY");
+            ColorAccent, "BEDROCK");
         const char* mode = editor ? "EDITOR / WORLD PREPARATION" : "PLAYER / WORLD PREPARATION";
         const float modeSize = 16.0f * scale;
         const float modeWidth = font->CalcTextSizeA(modeSize, 1000.0f, 0.0f, mode).x;
-        const float brandWidth = brandFirstWidth + font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "REPLAY").x;
+        const float brandWidth = brandFirstWidth + font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "BEDROCK").x;
         if (display.x - margin - modeWidth > brandPos.x + brandWidth + 18.0f * scale) {
             draw->AddText(font, modeSize,
                 ImVec2(display.x - margin - modeWidth, (headerHeight - modeSize) * 0.5f),

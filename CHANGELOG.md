@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - loading diagnostics
+
+- Logcat (tag FlashbackBedrock) prints "replay load: ..." while a replay is preparing (on every status change and
+  every 3 s): state, level initialised, network handler, local player, HUD seen closed, snapshot progress.
+- Loading and advanced-editor headers now say FLASHBACK BEDROCK.
+
 ## 0.3.0 - Launcher menu integration
 
 Added
