@@ -52,15 +52,15 @@ constexpr int KeyUp = 19;
 constexpr int KeyDown = 20;
 constexpr int KeyEscape = 111;
 
-constexpr ImU32 ColorBackground = IM_COL32(7, 10, 17, 250);
-constexpr ImU32 ColorPanel = IM_COL32(15, 20, 30, 252);
-constexpr ImU32 ColorPanelRaised = IM_COL32(24, 31, 44, 255);
-constexpr ImU32 ColorBorder = IM_COL32(42, 51, 67, 255);
-constexpr ImU32 ColorText = IM_COL32(238, 243, 251, 255);
-constexpr ImU32 ColorTextDim = IM_COL32(145, 162, 186, 255);
-constexpr ImU32 ColorAccent = IM_COL32(159, 121, 250, 255);
-constexpr ImU32 ColorAccentHover = IM_COL32(180, 151, 255, 255);
-constexpr ImU32 ColorCyan = IM_COL32(96, 157, 247, 255);
+constexpr ImU32 ColorBackground = IM_COL32(11, 15, 20, 250);
+constexpr ImU32 ColorPanel = IM_COL32(20, 27, 35, 252);
+constexpr ImU32 ColorPanelRaised = IM_COL32(28, 37, 48, 255);
+constexpr ImU32 ColorBorder = IM_COL32(38, 50, 63, 255);
+constexpr ImU32 ColorText = IM_COL32(231, 237, 243, 255);
+constexpr ImU32 ColorTextDim = IM_COL32(135, 150, 166, 255);
+constexpr ImU32 ColorAccent = IM_COL32(123, 166, 216, 255);
+constexpr ImU32 ColorAccentHover = IM_COL32(150, 188, 232, 255);
+constexpr ImU32 ColorCyan = IM_COL32(104, 170, 222, 255);
 constexpr ImU32 ColorTime = IM_COL32(249, 179, 81, 255);
 constexpr ImU32 ColorDanger = IM_COL32(218, 87, 118, 255);
 constexpr std::uint32_t ThumbnailMagic = 0x4D485452u;
@@ -202,8 +202,8 @@ bool activeReplayState(ReplayPlayer::State state) {
 void accentButtonColors() {
     ImGui::PushStyleColor(ImGuiCol_Button, ColorAccent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ColorAccentHover);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(126, 91, 216, 255));
-    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(12, 11, 27, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(92, 134, 186, 255));
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(10, 22, 36, 255));
 }
 
 void cyanButtonColors() {
@@ -491,12 +491,12 @@ void ReplayUi::ensureImGui(float displayWidth, float displayHeight) {
     colors[ImGuiCol_TextDisabled] = ImGui::ColorConvertU32ToFloat4(ColorTextDim);
     colors[ImGuiCol_Button] = ImGui::ColorConvertU32ToFloat4(ColorPanelRaised);
     colors[ImGuiCol_ButtonHovered] = ImGui::ColorConvertU32ToFloat4(IM_COL32(44, 54, 73, 255));
-    colors[ImGuiCol_ButtonActive] = ImGui::ColorConvertU32ToFloat4(IM_COL32(72, 58, 119, 255));
+    colors[ImGuiCol_ButtonActive] = ImGui::ColorConvertU32ToFloat4(IM_COL32(54, 74, 98, 255));
     colors[ImGuiCol_FrameBg] = ImGui::ColorConvertU32ToFloat4(IM_COL32(20, 27, 39, 255));
     colors[ImGuiCol_FrameBgHovered] = ImGui::ColorConvertU32ToFloat4(IM_COL32(34, 43, 64, 255));
-    colors[ImGuiCol_FrameBgActive] = ImGui::ColorConvertU32ToFloat4(IM_COL32(49, 46, 82, 255));
-    colors[ImGuiCol_Header] = ImGui::ColorConvertU32ToFloat4(IM_COL32(38, 42, 69, 255));
-    colors[ImGuiCol_HeaderHovered] = ImGui::ColorConvertU32ToFloat4(IM_COL32(58, 51, 96, 255));
+    colors[ImGuiCol_FrameBgActive] = ImGui::ColorConvertU32ToFloat4(IM_COL32(36, 50, 66, 255));
+    colors[ImGuiCol_Header] = ImGui::ColorConvertU32ToFloat4(IM_COL32(30, 42, 56, 255));
+    colors[ImGuiCol_HeaderHovered] = ImGui::ColorConvertU32ToFloat4(IM_COL32(44, 60, 80, 255));
     colors[ImGuiCol_HeaderActive] = ImGui::ColorConvertU32ToFloat4(ColorAccent);
     colors[ImGuiCol_SliderGrab] = ImGui::ColorConvertU32ToFloat4(ColorAccent);
     colors[ImGuiCol_SliderGrabActive] = ImGui::ColorConvertU32ToFloat4(ColorAccentHover);
@@ -762,79 +762,142 @@ void ReplayUi::deleteReplayFiles(const std::filesystem::path& replay) {
     mRefreshRequested = true;
 }
 
+namespace {
+
+int recordingDayBucket(std::filesystem::file_time_type modified) {
+    const auto systemTime = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+        modified - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+    const std::time_t value = std::chrono::system_clock::to_time_t(systemTime);
+    const std::time_t nowValue = std::time(nullptr);
+    std::tm local{};
+    std::tm now{};
+    localtime_r(&value, &local);
+    localtime_r(&nowValue, &now);
+    const int diff = (now.tm_year * 366 + now.tm_yday) - (local.tm_year * 366 + local.tm_yday);
+    return diff <= 0 ? 0 : diff == 1 ? 1 : 2;
+}
+
+void drawPlayGlyph(ImDrawList* draw, ImVec2 c, float r, ImU32 color) {
+    draw->AddTriangleFilled(ImVec2(c.x - r * 0.6f, c.y - r), ImVec2(c.x - r * 0.6f, c.y + r), ImVec2(c.x + r * 0.95f, c.y), color);
+}
+
+void drawTrashGlyph(ImDrawList* draw, ImVec2 c, float r, ImU32 color) {
+    const float t = std::max(1.5f, r * 0.18f);
+    draw->AddLine(ImVec2(c.x - r, c.y - r * 0.55f), ImVec2(c.x + r, c.y - r * 0.55f), color, t);
+    draw->AddRect(ImVec2(c.x - r * 0.12f, c.y - r * 0.95f), ImVec2(c.x + r * 0.12f, c.y - r * 0.55f), color, 0.0f, 0, t);
+    draw->AddRect(ImVec2(c.x - r * 0.7f, c.y - r * 0.45f), ImVec2(c.x + r * 0.7f, c.y + r), color, r * 0.15f, 0, t);
+}
+
+void drawGearGlyph(ImDrawList* draw, ImVec2 c, float r, ImU32 color) {
+    const float t = std::max(1.5f, r * 0.2f);
+    draw->AddCircle(c, r * 0.55f, color, 16, t);
+    for (int i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * 0.7853982f;
+        const ImVec2 d(std::cos(a), std::sin(a));
+        draw->AddLine(ImVec2(c.x + d.x * r * 0.75f, c.y + d.y * r * 0.75f), ImVec2(c.x + d.x * r * 1.05f, c.y + d.y * r * 1.05f), color, t * 1.4f);
+    }
+}
+
+bool recordingIconButton(const char* id, float size, ImU32 fill, ImU32 hoverFill, ImU32 glyphColor,
+    void (*glyph)(ImDrawList*, ImVec2, float, ImU32)) {
+    const ImVec2 minimum = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
+    const ImVec2 maximum(minimum.x + size, minimum.y + size);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(minimum, maximum, ImGui::IsItemHovered() ? hoverFill : fill, size * 0.26f);
+    glyph(draw, ImVec2((minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f), size * 0.24f, glyphColor);
+    return pressed;
+}
+
+}  // namespace
+
 void ReplayUi::drawBrowser() {
     if (mRefreshRequested) refresh();
     auto& io = ImGui::GetIO();
     const float scale = uiScale();
-    const ImVec2 size(std::min(io.DisplaySize.x - 16.0f * scale, 1440.0f * scale), io.DisplaySize.y - 16.0f * scale);
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(4, 6, 9, 190));
+    const ImVec2 size(std::min(io.DisplaySize.x - 24.0f * scale, 940.0f * scale),
+        std::min(io.DisplaySize.y - 24.0f * scale, 660.0f * scale));
     const ImVec2 position((io.DisplaySize.x - size.x) * 0.5f, (io.DisplaySize.y - size.y) * 0.5f);
     ImGui::SetNextWindowPos(position, ImGuiCond_Always);
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse
         | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ColorPanel);
     if (!ImGui::Begin("##ReplayLibrary", nullptr, flags)) {
         ImGui::End();
+        ImGui::PopStyleColor();
         return;
     }
 
     std::vector<Entry> entries;
     std::string error;
     std::string status;
-    std::filesystem::path selectedPath;
     {
         std::scoped_lock lock(mMutex);
         entries = mEntries;
         error = mError;
         status = mStatusMessage;
-        selectedPath = mSelectedPath;
     }
 
+    auto playRecording = [&](const Entry& entry, bool edit) {
+        const auto path = entry.path;
+        CinematicCamera::get().endSession();
+        mEditMode.store(false, std::memory_order_release);
+        mReplayControlsHidden.store(false, std::memory_order_release);
+        mEditAutoPausePending.store(false, std::memory_order_release);
+        if (edit) {
+            CinematicCamera::get().beginSession(path, entry.durationTicks);
+            mCameraPropertiesExpanded = false;
+            mAdvancedMode = false;
+            mAdvancedToolsOpen = false;
+            mAdvancedZoom = 1.0f;
+            mAdvancedViewStart = 0.0f;
+            mAdvancedScrubTrack = -1;
+            {
+                std::scoped_lock lock(mMutex);
+                mAdvancedMovePointer = mAdvancedLookPointer = mAdvancedLiftPointer = mAdvancedTurnPointer = -1;
+                mAdvancedMoveX = mAdvancedMoveY = mAdvancedLift = mAdvancedTurn = mAdvancedLookX = mAdvancedLookY = 0;
+            }
+            mEditMode.store(true, std::memory_order_release);
+            mEditAutoPausePending.store(true, std::memory_order_release);
+        }
+        closeBrowser();
+        mRefreshRequested = true;
+        if (!ReplayPlayer::get().open(path)) {
+            if (edit) CinematicCamera::get().endSession();
+            openBrowser();
+        }
+    };
+
+    // Header
     const ImVec2 headerMinimum = ImGui::GetCursorScreenPos();
-    const float headerHeight = 48.0f * scale;
+    const float headerHeight = 54.0f * scale;
     const ImVec2 headerMaximum(headerMinimum.x + ImGui::GetContentRegionAvail().x, headerMinimum.y + headerHeight);
-    auto* windowDraw = ImGui::GetWindowDrawList();
-    windowDraw->AddRectFilledMultiColor(
-        headerMinimum,
-        headerMaximum,
-        IM_COL32(46, 39, 83, 255),
-        IM_COL32(30, 49, 92, 255),
-        IM_COL32(18, 26, 47, 255),
-        IM_COL32(26, 28, 63, 255)
-    );
-    windowDraw->AddRect(headerMinimum, headerMaximum, ColorBorder, 10.0f * scale);
+    ImGui::GetWindowDrawList()->AddRectFilled(headerMinimum, headerMaximum, ColorPanelRaised, 12.0f * scale);
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(headerMinimum.x + 14.0f * scale, headerMinimum.y + 14.0f * scale),
+        ImVec2(headerMinimum.x + 20.0f * scale, headerMaximum.y - 14.0f * scale), ColorAccent, 3.0f * scale);
     const ImVec2 headerCursor = ImGui::GetCursorPos();
-    ImGui::SetCursorPos(ImVec2(headerCursor.x + 13.0f * scale, headerCursor.y + 10.0f * scale));
-    ImGui::TextUnformatted("REPLAY");
-    ImGui::SameLine();
-    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ColorAccent), "LIBRARY");
+    ImGui::SetCursorPos(ImVec2(headerCursor.x + 32.0f * scale, headerCursor.y + 11.0f * scale));
+    ImGui::SetWindowFontScale(1.3f);
+    ImGui::TextUnformatted("Recordings");
+    ImGui::SetWindowFontScale(1.0f);
     ImGui::SameLine();
     ImGui::TextDisabled("%zu", entries.size());
-
-    const float compactButton = 82.0f * scale;
-    const float actionTotal = compactButton * 3.0f + 18.0f * scale;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - actionTotal - 12.0f * scale));
-    ImGui::BeginDisabled(mImportPending.load(std::memory_order_acquire));
-    cyanButtonColors();
-    if (ImGui::Button(mImportPending.load(std::memory_order_acquire) ? "Importing" : "Import", ImVec2(compactButton, 0))) requestImport();
-    ImGui::PopStyleColor(4);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh", ImVec2(compactButton, 0))) mRefreshRequested = true;
-    ImGui::SameLine();
-    if (ImGui::Button("Close", ImVec2(compactButton, 0))) closeBrowser();
-    ImGui::SetCursorScreenPos(ImVec2(headerMinimum.x, headerMaximum.y + 7.0f * scale));
+    ImGui::SetCursorScreenPos(ImVec2(headerMinimum.x, headerMaximum.y + 8.0f * scale));
 
     if (!status.empty() || !error.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(35, 31, 62, 255));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(26, 35, 46, 255));
         ImGui::BeginChild("##Status", ImVec2(0, 37.0f * scale), true, ImGuiWindowFlags_NoScrollbar);
         ImGui::TextWrapped("%s", !status.empty() ? status.c_str() : error.c_str());
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
 
-    const float sortWidth = 142.0f * scale;
+    // Search + sort
+    const float sortWidth = 150.0f * scale;
     ImGui::SetNextItemWidth(std::max(120.0f * scale, ImGui::GetContentRegionAvail().x - sortWidth - ImGui::GetStyle().ItemSpacing.x));
-    ImGui::InputTextWithHint("##ReplaySearch", "Search replay or world", mSearch, sizeof(mSearch));
+    ImGui::InputTextWithHint("##ReplaySearch", "Search recordings or worlds", mSearch, sizeof(mSearch));
     if (ImGui::IsItemActivated() && !mKeyboardVisible.exchange(true, std::memory_order_acq_rel)) bedrockreplay::input::showKeyboard();
     if (ImGui::IsItemDeactivated() && mKeyboardVisible.exchange(false, std::memory_order_acq_rel)) bedrockreplay::input::hideKeyboard();
     ImGui::SameLine();
@@ -853,180 +916,137 @@ void ReplayUi::drawBrowser() {
         }
     }
 
-    const bool split = ImGui::GetContentRegionAvail().x >= 720.0f * scale;
-    const float gap = 10.0f * scale;
-    const float listWidth = split ? ImGui::GetContentRegionAvail().x * 0.46f : ImGui::GetContentRegionAvail().x;
-    const float listHeight = split ? ImGui::GetContentRegionAvail().y : std::max(150.0f * scale, ImGui::GetContentRegionAvail().y * 0.52f);
-    ImGui::BeginChild("##ReplayList", ImVec2(listWidth, listHeight), true);
+    // List
+    static bool groupOpen[3] = {true, true, true};
+    static std::filesystem::path menuPath;
+    bool openMenu = false;
+    const float footerHeight = 50.0f * scale;
+    const float listHeight = std::max(80.0f * scale,
+        ImGui::GetContentRegionAvail().y - footerHeight - ImGui::GetStyle().ItemSpacing.y);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    ImGui::BeginChild("##ReplayList", ImVec2(0, listHeight), false);
     if (filtered.empty()) {
-        ImGui::TextDisabled("%s", entries.empty() ? "No replays yet" : "No matching replays");
+        ImGui::Dummy(ImVec2(0, 10.0f * scale));
+        ImGui::TextDisabled("%s", entries.empty() ? "No recordings yet" : "No matching recordings");
         ImGui::Spacing();
         ImGui::TextWrapped("Use /record start and /record stop, or import a .playback file.");
     }
-    for (const auto index : filtered) {
-        auto& entry = entries[index];
-        ImGui::PushID(static_cast<int>(index));
-        const ImVec2 minimum = ImGui::GetCursorScreenPos();
-        const ImVec2 cardSize(ImGui::GetContentRegionAvail().x, 100.0f * scale);
-        ImGui::InvisibleButton("##ReplayCard", cardSize);
-        const bool hovered = ImGui::IsItemHovered();
-        const bool clicked = ImGui::IsItemClicked();
-        const bool selected = entry.path == selectedPath;
-        const ImVec2 maximum(minimum.x + cardSize.x, minimum.y + cardSize.y);
-        auto* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(minimum, maximum, selected ? IM_COL32(45, 39, 77, 255) : hovered ? ColorPanelRaised : IM_COL32(18, 24, 36, 255), 9.0f * scale);
-        draw->AddRect(minimum, maximum, selected ? ColorAccent : ColorBorder, 9.0f * scale, 0, selected ? 2.0f * scale : 1.0f);
-        const ImVec2 imageMinimum(minimum.x + 7.0f * scale, minimum.y + 7.0f * scale);
-        const float imageWidth = std::min(153.0f * scale, cardSize.x * 0.34f);
-        const ImVec2 imageMaximum(imageMinimum.x + imageWidth, imageMinimum.y + imageWidth * 9.0f / 16.0f);
-        const auto texture = thumbnailTexture(entry.thumbnail);
-        if (texture) {
-            const float sourceAspect = static_cast<float>(entry.thumbnail->width) / entry.thumbnail->height;
-            const float targetAspect = 16.0f / 9.0f;
-            ImVec2 uvMin(0.0f, 0.0f), uvMax(1.0f, 1.0f);
-            if (sourceAspect > targetAspect) {
-                uvMin.x = (1.0f - targetAspect / sourceAspect) * 0.5f;
-                uvMax.x = 1.0f - uvMin.x;
-            } else if (sourceAspect < targetAspect) {
-                uvMin.y = (1.0f - sourceAspect / targetAspect) * 0.5f;
-                uvMax.y = 1.0f - uvMin.y;
-            }
-            draw->AddImageRounded(reinterpret_cast<ImTextureID>(static_cast<std::intptr_t>(texture)),
-                imageMinimum, imageMaximum, uvMin, uvMax, IM_COL32_WHITE, 6.0f * scale);
-        } else drawFallbackThumbnail(draw, imageMinimum, imageMaximum);
-        draw->AddRect(imageMinimum, imageMaximum, ColorBorder, 6.0f * scale);
-        const float textX = imageMaximum.x + 11.0f * scale;
-        draw->PushClipRect(ImVec2(textX, minimum.y), ImVec2(maximum.x - 8.0f * scale, maximum.y), true);
-        draw->AddText(ImVec2(textX, minimum.y + 14.0f * scale), ColorText, entry.name.c_str());
-        draw->AddText(ImVec2(textX, minimum.y + 42.0f * scale), ColorCyan, entry.worldName.c_str());
-        const std::string metadata = durationText(entry.durationTicks) + "  |  " + sizeText(entry.size);
-        draw->AddText(ImVec2(textX, minimum.y + 69.0f * scale), ColorTextDim, metadata.c_str());
-        draw->PopClipRect();
-        if (clicked) {
-            ReplayArchiveData replay;
-            std::string readError;
-            auto archive = std::make_shared<ReplayArchiveData>();
-            if (readReplayArchive(entry.path, replay, &readError)) {
-                *archive = std::move(replay);
+    const bool grouped = mSortMode == SortMode::Newest;
+    static const char* groupNames[3] = {"Today", "Yesterday", "Earlier"};
+    for (int bucket = 0; bucket < (grouped ? 3 : 1); ++bucket) {
+        std::vector<std::size_t> members;
+        for (const auto index : filtered) {
+            if (!grouped || recordingDayBucket(entries[index].modified) == bucket) members.push_back(index);
+        }
+        if (members.empty()) continue;
+        if (grouped) {
+            ImGui::PushID(2000 + bucket);
+            const ImVec2 groupMinimum = ImGui::GetCursorScreenPos();
+            const float groupHeight = 30.0f * scale;
+            if (ImGui::InvisibleButton("##Group", ImVec2(ImGui::GetContentRegionAvail().x, groupHeight))) groupOpen[bucket] = !groupOpen[bucket];
+            auto* groupDraw = ImGui::GetWindowDrawList();
+            const ImVec2 chevron(groupMinimum.x + 12.0f * scale, groupMinimum.y + groupHeight * 0.5f);
+            const float cr = 5.0f * scale;
+            if (groupOpen[bucket]) {
+                groupDraw->AddTriangleFilled(ImVec2(chevron.x - cr, chevron.y - cr * 0.5f), ImVec2(chevron.x + cr, chevron.y - cr * 0.5f), ImVec2(chevron.x, chevron.y + cr * 0.7f), ColorText);
             } else {
-                archive.reset();
+                groupDraw->AddTriangleFilled(ImVec2(chevron.x - cr * 0.5f, chevron.y - cr), ImVec2(chevron.x - cr * 0.5f, chevron.y + cr), ImVec2(chevron.x + cr * 0.7f, chevron.y), ColorText);
             }
-            for (auto& candidate : entries) candidate.archive.reset();
-            entry.archive = archive;
-            selectedPath = entry.path;
-            std::scoped_lock lock(mMutex);
-            mSelectedPath = entry.path;
-            for (auto& candidate : mEntries) {
-                candidate.archive = candidate.path == entry.path ? archive : nullptr;
+            groupDraw->AddText(ImVec2(groupMinimum.x + 28.0f * scale, groupMinimum.y + 5.0f * scale), ColorText, groupNames[bucket]);
+            ImGui::PopID();
+            if (!groupOpen[bucket]) continue;
+        }
+        for (const auto index : members) {
+            const auto& entry = entries[index];
+            ImGui::PushID(static_cast<int>(index));
+            const ImVec2 start = ImGui::GetCursorScreenPos();
+            const float rowWidth = ImGui::GetContentRegionAvail().x;
+            const float rowHeight = 62.0f * scale;
+            const float button = 46.0f * scale;
+            const float pad = (rowHeight - button) * 0.5f;
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddRectFilled(start, ImVec2(start.x + rowWidth, start.y + rowHeight), ColorPanelRaised, 12.0f * scale);
+            ImGui::SetCursorScreenPos(ImVec2(start.x + pad, start.y + pad));
+            if (recordingIconButton("##Play", button, ColorAccent, ColorAccentHover, IM_COL32(10, 22, 36, 255), drawPlayGlyph)) {
+                playRecording(entry, false);
             }
-            if (!archive) mStatusMessage = "Unable to prepare replay: " + readError;
-        }
-        ImGui::Dummy(ImVec2(0, 5.0f * scale));
-        ImGui::PopID();
-    }
-    ImGui::EndChild();
-
-    if (split) ImGui::SameLine(0, gap);
-    else ImGui::Dummy(ImVec2(0, gap));
-
-    ImGui::BeginChild("##ReplayDetails", ImVec2(split ? ImGui::GetContentRegionAvail().x : listWidth, ImGui::GetContentRegionAvail().y), true);
-    auto selected = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) { return entry.path == selectedPath; });
-    if (selected == entries.end()) {
-        ImGui::TextDisabled("SELECT A REPLAY");
-        ImGui::Spacing();
-        ImGui::TextWrapped("Choose a replay for playback, editing, rename, or deletion.");
-    } else {
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-            ImVec2(ImGui::GetStyle().ItemSpacing.x, 5.0f * scale));
-        const float detailWidth = ImGui::GetContentRegionAvail().x;
-        const float previewWidth = std::min({detailWidth * 0.88f,
-            480.0f * scale, std::max(1.0f, ImGui::GetContentRegionAvail().y - 215.0f * scale) * 16.0f / 9.0f});
-        const float previewHeight = previewWidth * 9.0f / 16.0f;
-        const float detailStartX = ImGui::GetCursorPosX();
-        ImGui::SetCursorPosX(detailStartX + (detailWidth - previewWidth) * 0.5f);
-        drawThumbnail(selected->thumbnail, previewWidth, previewHeight);
-        ImGui::SetCursorPosX(detailStartX);
-        ImGui::TextWrapped("%s", selected->name.c_str());
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ColorAccent), "%s", selected->worldName.c_str());
-        const float buttonHeight = 38.0f * scale;
-        const float buttonGap = ImGui::GetStyle().ItemSpacing.x;
-        const float buttonWidth = (ImGui::GetContentRegionAvail().x - buttonGap) * 0.5f;
-        accentButtonColors();
-        if (ImGui::Button("Open replay", ImVec2(buttonWidth, buttonHeight))) {
-            const auto path = selected->path;
-            const auto archive = selected->archive;
-            CinematicCamera::get().endSession();
-            mEditMode.store(false, std::memory_order_release);
-            mReplayControlsHidden.store(false, std::memory_order_release);
-            mEditAutoPausePending.store(false, std::memory_order_release);
-            closeBrowser();
-            mRefreshRequested = true;
-            const bool opened = archive ? ReplayPlayer::get().open(path, std::move(*archive))
-                : ReplayPlayer::get().open(path);
-            if (!opened) openBrowser();
-        }
-        ImGui::PopStyleColor(4);
-        ImGui::SameLine();
-        cyanButtonColors();
-        if (ImGui::Button("Edit", ImVec2(buttonWidth, buttonHeight))) {
-            const auto path = selected->path;
-            const auto archive = selected->archive;
-            const auto durationTicks = selected->durationTicks;
-            CinematicCamera::get().beginSession(path, durationTicks);
-            mCameraPropertiesExpanded = false;
-            mAdvancedMode = false;
-            mAdvancedToolsOpen = false;
-            mAdvancedZoom = 1.0f;
-            mAdvancedViewStart = 0.0f;
-            mAdvancedScrubTrack = -1;
-            {
+            const float textX = start.x + pad + button + 12.0f * scale;
+            const float rightX = start.x + rowWidth - pad - button * 2.0f - 8.0f * scale;
+            draw->PushClipRect(ImVec2(textX, start.y), ImVec2(rightX - 6.0f * scale, start.y + rowHeight), true);
+            draw->AddText(ImVec2(textX, start.y + 8.0f * scale), ColorText, entry.name.c_str());
+            const std::string meta = "in " + entry.worldName + "  |  " + durationText(entry.durationTicks) + "  |  " + sizeText(entry.size);
+            draw->AddText(ImVec2(textX, start.y + 34.0f * scale), ColorTextDim, meta.c_str());
+            draw->PopClipRect();
+            ImGui::SetCursorScreenPos(ImVec2(rightX, start.y + pad));
+            if (recordingIconButton("##Delete", button, IM_COL32(38, 49, 62, 255), IM_COL32(58, 72, 90, 255), ColorText, drawTrashGlyph)) {
                 std::scoped_lock lock(mMutex);
-                mAdvancedMovePointer = mAdvancedLookPointer = mAdvancedLiftPointer = mAdvancedTurnPointer = -1;
-                mAdvancedMoveX = mAdvancedMoveY = mAdvancedLift = mAdvancedTurn = mAdvancedLookX = mAdvancedLookY = 0;
+                mPendingDelete = entry.path;
             }
-            mEditMode.store(true, std::memory_order_release);
-            mReplayControlsHidden.store(false, std::memory_order_release);
-            mEditAutoPausePending.store(true, std::memory_order_release);
-            closeBrowser();
-            mRefreshRequested = true;
-            const bool opened = archive ? ReplayPlayer::get().open(path, std::move(*archive))
-                : ReplayPlayer::get().open(path);
-            if (!opened) {
-                CinematicCamera::get().endSession();
-                openBrowser();
+            ImGui::SetCursorScreenPos(ImVec2(rightX + button + 8.0f * scale, start.y + pad));
+            if (recordingIconButton("##Options", button, IM_COL32(38, 49, 62, 255), IM_COL32(58, 72, 90, 255), ColorText, drawGearGlyph)) {
+                menuPath = entry.path;
+                openMenu = true;
             }
+            ImGui::SetCursorScreenPos(start);
+            ImGui::Dummy(ImVec2(rowWidth, rowHeight));
+            ImGui::Dummy(ImVec2(0, 4.0f * scale));
+            ImGui::PopID();
         }
-        ImGui::PopStyleColor(4);
-        if (ImGui::Button("Rename", ImVec2(buttonWidth, buttonHeight))) {
-            std::scoped_lock lock(mMutex);
-            mPendingRename = selected->path;
-            std::snprintf(mRename, sizeof(mRename), "%s", selected->name.c_str());
-        }
-        ImGui::SameLine();
-        dangerButtonColors();
-        if (ImGui::Button("Delete", ImVec2(buttonWidth, buttonHeight))) {
-            std::scoped_lock lock(mMutex);
-            mPendingDelete = selected->path;
-        }
-        ImGui::PopStyleColor(3);
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::TextDisabled("Duration");
-        ImGui::SameLine(132.0f * scale);
-        ImGui::TextUnformatted(durationText(selected->durationTicks).c_str());
-        ImGui::TextDisabled("File size");
-        ImGui::SameLine(132.0f * scale);
-        ImGui::TextUnformatted(sizeText(selected->size).c_str());
-        ImGui::TextDisabled("Date");
-        ImGui::SameLine(132.0f * scale);
-        ImGui::TextUnformatted(modifiedText(selected->path).c_str());
-        ImGui::TextDisabled("Replay file");
-        ImGui::PushTextWrapPos();
-        ImGui::TextWrapped("%s", selected->path.string().c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::PopStyleVar();
     }
     ImGui::EndChild();
+    ImGui::PopStyleColor();
+
+    // Footer
+    const float footerGap = ImGui::GetStyle().ItemSpacing.x;
+    const float footerButton = 120.0f * scale;
+    if (ImGui::Button("Close", ImVec2(footerButton, footerHeight - 6.0f * scale))) closeBrowser();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(mImportPending.load(std::memory_order_acquire));
+    if (ImGui::Button(mImportPending.load(std::memory_order_acquire) ? "Importing" : "Import", ImVec2(footerButton, footerHeight - 6.0f * scale))) requestImport();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Refresh", ImVec2(footerButton, footerHeight - 6.0f * scale))) mRefreshRequested = true;
+    (void)footerGap;
+
+    // Options menu
+    if (openMenu) ImGui::OpenPopup("##RecordingMenu");
+    const auto menuEntry = std::find_if(entries.begin(), entries.end(), [&](const Entry& candidate) { return candidate.path == menuPath; });
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(380.0f * scale, io.DisplaySize.x - 32.0f * scale), 0.0f), ImGuiCond_Always);
+    if (ImGui::BeginPopup("##RecordingMenu", ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
+        if (menuEntry == entries.end()) {
+            ImGui::CloseCurrentPopup();
+        } else {
+            ImGui::TextUnformatted(menuEntry->name.c_str());
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ColorAccent), "in %s", menuEntry->worldName.c_str());
+            ImGui::TextDisabled("%s  |  %s  |  %s", durationText(menuEntry->durationTicks).c_str(),
+                sizeText(menuEntry->size).c_str(), modifiedText(menuEntry->path).c_str());
+            ImGui::Spacing();
+            const float menuButtonHeight = 40.0f * scale;
+            const float menuButtonWidth = ImGui::GetContentRegionAvail().x;
+            accentButtonColors();
+            if (ImGui::Button("Play", ImVec2(menuButtonWidth, menuButtonHeight))) {
+                const Entry chosen = *menuEntry;
+                ImGui::CloseCurrentPopup();
+                playRecording(chosen, false);
+            }
+            ImGui::PopStyleColor(4);
+            cyanButtonColors();
+            if (ImGui::Button("Edit camera", ImVec2(menuButtonWidth, menuButtonHeight))) {
+                const Entry chosen = *menuEntry;
+                ImGui::CloseCurrentPopup();
+                playRecording(chosen, true);
+            }
+            ImGui::PopStyleColor(4);
+            if (ImGui::Button("Rename", ImVec2(menuButtonWidth, menuButtonHeight))) {
+                std::scoped_lock lock(mMutex);
+                mPendingRename = menuEntry->path;
+                std::snprintf(mRename, sizeof(mRename), "%s", menuEntry->name.c_str());
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
 
     std::filesystem::path pendingRename;
     std::filesystem::path pendingDelete;
@@ -1072,7 +1092,7 @@ void ReplayUi::drawBrowser() {
     if (ImGui::BeginPopupModal("Delete replay?", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ColorDanger), "DELETE REPLAY");
         ImGui::TextUnformatted("This will remove the replay and its thumbnail.");
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(32, 29, 49, 255));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(24, 32, 42, 255));
         ImGui::BeginChild("##DeleteName", ImVec2(0, 42.0f * scale), true, ImGuiWindowFlags_HorizontalScrollbar);
         ImGui::TextUnformatted(pendingDelete.filename().string().c_str());
         ImGui::EndChild();
@@ -1094,6 +1114,7 @@ void ReplayUi::drawBrowser() {
         ImGui::EndPopup();
     }
     ImGui::End();
+    ImGui::PopStyleColor();
 }
 
 void ReplayUi::drawReplayControls() {

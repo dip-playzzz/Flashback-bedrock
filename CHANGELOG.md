@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2 - UI: Recordings screen
+
+Changed
+- Replay library restyled as "Recordings": centered rounded panel, dark blue-grey palette (also applied to the
+  rest of the in-replay UI), date groups (Today / Yesterday / Earlier), one row per recording with play, delete and
+  options buttons. Options menu has Play, Edit camera, Rename. Footer: Close, Import, Refresh.
+- Title-screen button text renamed to "Recordings" (still the big button; small pill not done yet).
+
+Removed
+- Split details pane and per-row thumbnails (thumbnail files are still written).
+
 ## 0.2.1 - Minecraft Bedrock 1.26.66.01_RC0
 
 Fixed
