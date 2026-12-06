@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.5 - handshake diagnostics
+
+- flashback.log now also records what happens after a replay world starts: each handshake hook call
+  ("hook ResourcePacksInfo/ResourcePackStack ..."), whether the recorded packet replaced the game's
+  ("replay handshake: ... replaced=..."), the result of "content::prepare", the first 80 client packets
+  received/sent after the handshake ("client received/sent packet id=..."), and the first local-player ticks
+  during loading. No behaviour change. Meant to find why loading stops at "Replay network handler ready".
+
 ## 0.3.4 - data folder in Android/media
 
 - Recordings (replays/) and flashback.log now live in

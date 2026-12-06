@@ -10,6 +10,12 @@
 #include <system_error>
 
 namespace bedrocktools::log {
+
+std::atomic_int& packetBudget() {
+    static std::atomic_int budget{0};
+    return budget;
+}
+
 namespace {
 
 constexpr const char* Folder = "/sdcard/games/FlashbackBedrock";

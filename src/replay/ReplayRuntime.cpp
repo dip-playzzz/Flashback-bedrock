@@ -243,6 +243,10 @@ void packetReceivedDetour(
     const bedrocktools::sdk::Packet* packet,
     std::uint32_t size
 ) {
+    if (packet && bedrocktools::log::packetBudget().load(std::memory_order_relaxed) > 0
+        && bedrocktools::log::packetBudget().fetch_sub(1) > 0) {
+        bedrocktools::log::write(ANDROID_LOG_INFO, "client received packet id=%d", native::packetId(*packet));
+    }
     if (active.load(std::memory_order_acquire) && packet && shouldObserveClientTraffic()
         && trackerType(self) == 0 && !usesDecodedCapture(*packet)) {
         ReplayRecorder::get().observeClientPacket(*packet);
@@ -256,6 +260,10 @@ void packetSentDetour(
     const bedrocktools::sdk::Packet* packet,
     std::uint32_t size
 ) {
+    if (packet && bedrocktools::log::packetBudget().load(std::memory_order_relaxed) > 0
+        && bedrocktools::log::packetBudget().fetch_sub(1) > 0) {
+        bedrocktools::log::write(ANDROID_LOG_INFO, "client sent packet id=%d", native::packetId(*packet));
+    }
     if (active.load(std::memory_order_acquire) && packet && shouldObserveClientTraffic() && trackerType(self) == 1
         && packet != directLocalEquipmentPacket
         && (!usesDecodedCapture(*packet) || (!sendToServerHook && isLocalPlayerEquipmentPacket(*packet)))) {
@@ -615,6 +623,16 @@ bool ReplayRuntime::install() {
         recorder.tick(event.player);
         if (before == ReplayRecorder::State::Starting && recorder.state() == ReplayRecorder::State::Idle) {
             displayReplayMessage(recorder.status());
+        }
+        {
+            static std::atomic_int loggedTicks{0};
+            const auto loadState = ReplayPlayer::get().state();
+            if ((loadState == ReplayPlayer::State::StartingWorld || loadState == ReplayPlayer::State::LoadingSnapshot)
+                && loggedTicks.load() < 5) {
+                loggedTicks.fetch_add(1);
+                bedrocktools::log::write(ANDROID_LOG_INFO, "local player tick during replay load: player=%d state=%d",
+                    event.player ? 1 : 0, static_cast<int>(loadState));
+            }
         }
         ReplayPlayer::get().tick(event.player);
         ReplayPlayer::get().refreshPlayerViews(event.player);
