@@ -26,7 +26,7 @@ target("FlashbackBedrock")
     )
 
     add_includedirs("include", {public = true})
-    add_includedirs("src", "third_party", "third_party/imgui", "third_party/imgui/backends")
+    add_includedirs("src", "third_party", "third_party/imgui", "third_party/imgui/backends", "third_party/levilauncher-sdk")
     add_packages("entt")
 
     if is_plat("android") then

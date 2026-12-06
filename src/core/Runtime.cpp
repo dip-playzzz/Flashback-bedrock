@@ -1,4 +1,8 @@
 #include <android/log.h>
+#include "runtime/FileLog.hpp"
+#include "bedrocktools/Version.hpp"
+#include "runtime/ModMenuBridge.hpp"
+#include "replay/ReplayUi.hpp"
 #include "Runtime.hpp"
 #include "GameHooks.hpp"
 #include "core/memory/Hooks.hpp"
@@ -66,15 +70,15 @@ bool Runtime::install() {
     std::lock_guard lock(installMutex);
     if (installed.load(std::memory_order_acquire)) return true;
     if (!resolved.load(std::memory_order_acquire) && !resolveSignatures()) {
-        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: signature resolution failed");
+        bedrocktools::log::write(ANDROID_LOG_ERROR, "install: signature resolution failed");
         return false;
     }
     if (!gamehooks::install()) {
-        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: gamehooks::install failed");
+        bedrocktools::log::write(ANDROID_LOG_ERROR, "install: gamehooks::install failed");
         return false;
     }
     if (!replay::ReplayRuntime::get().install()) {
-        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "install: ReplayRuntime::install failed");
+        bedrocktools::log::write(ANDROID_LOG_ERROR, "install: ReplayRuntime::install failed");
         gamehooks::uninstall();
         return false;
     }
@@ -90,6 +94,8 @@ void Runtime::minecraftLoaded() {
 bool Runtime::load(JavaVM* vm, const PLModInfo* info) {
     if (!vm || !info || info->size < sizeof(PLModInfo) || !info->mod_root_path) return false;
     const std::filesystem::path root(info->mod_root_path);
+    mModId = info->mod_id ? info->mod_id : "";
+    bedrocktools::log::write(ANDROID_LOG_INFO, "FlashbackBedrock %s loaded (mod id '%s')", std::string(bedrocktools::Version).c_str(), mModId.c_str());
     mResourceDirectory = root / "resources";
     mConfigDirectory = root / "config";
     std::error_code error;
@@ -114,8 +120,13 @@ bool Runtime::load(JavaVM* vm, const PLModInfo* info) {
     return true;
 }
 
+void Runtime::registerLauncherMenu() {
+    modmenu::registerAll(mModId, [] { replay::ReplayUi::get().requestBrowserOpen(); });
+}
+
 bool Runtime::enable() {
     enabled.store(true, std::memory_order_release);
+    registerLauncherMenu();
     replay::ReplayRuntime::get().setEnabled(true);
     if (!resolved.load(std::memory_order_acquire)) {
         auto name = "libminecraftpe.so";
@@ -124,7 +135,7 @@ bool Runtime::enable() {
         const bool ok = resolveSignatures();
         dlclose(minecraft);
         if (!ok) {
-            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "enable: signature resolution failed");
+            bedrocktools::log::write(ANDROID_LOG_ERROR, "enable: signature resolution failed");
             return false;
         }
     }
@@ -133,12 +144,14 @@ bool Runtime::enable() {
 
 bool Runtime::disable() {
     enabled.store(false, std::memory_order_release);
+    modmenu::unregisterAll();
     replay::ReplayRuntime::get().setEnabled(false);
     return true;
 }
 
 bool Runtime::unload() {
     enabled.store(false, std::memory_order_release);
+    modmenu::unregisterAll();
     replay::ReplayRuntime::get().setEnabled(false);
     replay::ReplayRuntime::get().uninstall();
     gamehooks::uninstall();

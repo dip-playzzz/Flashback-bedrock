@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include "runtime/FileLog.hpp"
 #include "ReplayRuntime.hpp"
 
 #include "CinematicCamera.hpp"
@@ -203,7 +204,7 @@ bool installBlockChangedHook() {
     const auto dimensionTarget = reinterpret_cast<std::uintptr_t>(table[bedrocktools::sdk::offsets::VTable::BlockSource_getDimensionId]);
     if (reinterpret_cast<std::uintptr_t>(target) != imageBase + BlockChangedOffset
         || dimensionTarget != imageBase + DimensionIdOffset) {
-        __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "BlockChangedHook: offset mismatch fire=0x%lx dim=0x%lx",
+        bedrocktools::log::write(ANDROID_LOG_ERROR, "BlockChangedHook: offset mismatch fire=0x%lx dim=0x%lx",
             static_cast<unsigned long>(reinterpret_cast<std::uintptr_t>(target) - imageBase),
             static_cast<unsigned long>(dimensionTarget - imageBase));
         return false;
@@ -573,7 +574,7 @@ ReplayRuntime& ReplayRuntime::get() {
 bool ReplayRuntime::install() {
     if (mInstalled) return true;
     auto step = [](const char* name, bool ok) {
-        __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "FlashbackBedrock", "ReplayRuntime::install step %s: %s", name, ok ? "ok" : "FAILED");
+        bedrocktools::log::write(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "ReplayRuntime::install step %s: %s", name, ok ? "ok" : "FAILED");
         return ok;
     };
     const bool hooksReady = step("ScreenControllerHandleEvent", installHook(bedrocktools::memory::SignatureId::ScreenControllerHandleEvent, reinterpret_cast<void*>(screenHandleDetour), reinterpret_cast<void**>(&screenHandleOriginal), screenHandleHook))
@@ -588,12 +589,12 @@ bool ReplayRuntime::install() {
         return false;
     }
     installHook(bedrocktools::memory::SignatureId::LoopbackPacketSenderSendToServer, reinterpret_cast<void*>(sendToServerDetour), reinterpret_cast<void**>(&sendToServerOriginal), sendToServerHook);
-    __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "ReplayRuntime::install: ReplayVisuals::install begin");
+    bedrocktools::log::write(ANDROID_LOG_INFO, "ReplayRuntime::install: ReplayVisuals::install begin");
     if (!ReplayVisuals::get().install()) {
         uninstall();
         return false;
     }
-    __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "ReplayRuntime::install: ReplayUi::installInput begin");
+    bedrocktools::log::write(ANDROID_LOG_INFO, "ReplayRuntime::install: ReplayUi::installInput begin");
     ReplayUi::get().installInput();
     bedrocktools::events::bus().subscribe<bedrocktools::events::FrameEvent>([](auto&) {
         CinematicCamera::get().beginRenderFrame();
