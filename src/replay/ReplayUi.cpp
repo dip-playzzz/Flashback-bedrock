@@ -874,7 +874,7 @@ bool ReplayUi::driveWindUiLibrary() {
             result += '|';
             result += std::to_string(entry.size);
             result += '|';
-            result += std::to_string(entry.modified.time_since_epoch().count());
+            result += std::to_string(static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(entry.modified.time_since_epoch()).count()));
             result += '\n';
         }
         return result;
