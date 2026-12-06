@@ -6,6 +6,7 @@
 #include <bedrocktools/memory/Signatures.hpp>
 
 #include <android/log.h>
+#include "runtime/FileLog.hpp"
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -238,7 +239,7 @@ bool resolveSelectedUnlocked(const std::vector<std::size_t>& ids) {
             gAddresses[id].store(address, std::memory_order_relaxed);
             gAttempted[id].store(1U, std::memory_order_release);
             if (!address) {
-                __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "ScreenController vtable lookup via RTTI failed");
+                bedrocktools::log::write(ANDROID_LOG_ERROR, "ScreenController vtable lookup via RTTI failed");
                 return false;
             }
             continue;
@@ -283,7 +284,7 @@ bool resolveSelectedUnlocked(const std::vector<std::size_t>& ids) {
         const auto address = gAddresses[id].load(std::memory_order_relaxed);
         gAttempted[id].store(1U, std::memory_order_release);
         if (address == 0) {
-            __android_log_print(ANDROID_LOG_ERROR, "FlashbackBedrock", "signature %s: %u match(es), expected exactly 1 (%s)",
+            bedrocktools::log::write(ANDROID_LOG_ERROR, "signature %s: %u match(es), expected exactly 1 (%s)",
                 id < SignatureNames.size() ? SignatureNames[id] : "?", static_cast<unsigned>(matchesPerPattern[index]),
                 patterns[index].required ? "required" : "optional");
         }

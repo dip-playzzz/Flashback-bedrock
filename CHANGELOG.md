@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 - log file
+
+- All FlashbackBedrock log lines are also appended to /sdcard/games/FlashbackBedrock/flashback.log (rotated at
+  about 1 MB to flashback.old.log), so a log can be shared without logcat.
+
 ## 0.3.1 - loading diagnostics
 
 - Logcat (tag FlashbackBedrock) prints "replay load: ..." while a replay is preparing (on every status change and
