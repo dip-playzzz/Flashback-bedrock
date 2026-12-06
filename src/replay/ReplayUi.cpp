@@ -19,8 +19,6 @@
 
 #include <algorithm>
 #include <android/log.h>
-#include "runtime/FileLog.hpp"
-#include "runtime/ModMenuBridge.hpp"
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -278,10 +276,15 @@ void ReplayUi::openBrowser() {
     mEditAutoPausePending.store(false, std::memory_order_release);
     mOpenDelayFrames.store(0, std::memory_order_release);
     mRefreshRequested = true;
+    mWindUiFailed = false;
     mBrowserVisible.store(true, std::memory_order_release);
 }
 
 void ReplayUi::closeBrowser() {
+    if (mWindUiOpen) {
+        mWindUiOpen = false;
+        mWindUi.close();
+    }
     if (mKeyboardVisible.exchange(false, std::memory_order_acq_rel)) bedrockreplay::input::hideKeyboard();
     mBrowserVisible.store(false, std::memory_order_release);
     std::scoped_lock lock(mMutex);
@@ -814,6 +817,161 @@ bool recordingIconButton(const char* id, float size, ImU32 fill, ImU32 hoverFill
 
 }  // namespace
 
+void ReplayUi::playEntry(const Entry& entry, bool edit) {
+        const auto path = entry.path;
+        CinematicCamera::get().endSession();
+        mEditMode.store(false, std::memory_order_release);
+        mReplayControlsHidden.store(false, std::memory_order_release);
+        mEditAutoPausePending.store(false, std::memory_order_release);
+        if (edit) {
+            CinematicCamera::get().beginSession(path, entry.durationTicks);
+            mCameraPropertiesExpanded = false;
+            mAdvancedMode = false;
+            mAdvancedToolsOpen = false;
+            mAdvancedZoom = 1.0f;
+            mAdvancedViewStart = 0.0f;
+            mAdvancedScrubTrack = -1;
+            {
+                std::scoped_lock lock(mMutex);
+                mAdvancedMovePointer = mAdvancedLookPointer = mAdvancedLiftPointer = mAdvancedTurnPointer = -1;
+                mAdvancedMoveX = mAdvancedMoveY = mAdvancedLift = mAdvancedTurn = mAdvancedLookX = mAdvancedLookY = 0;
+            }
+            mEditMode.store(true, std::memory_order_release);
+            mEditAutoPausePending.store(true, std::memory_order_release);
+        }
+        closeBrowser();
+        mRefreshRequested = true;
+        if (!ReplayPlayer::get().open(path)) {
+            if (edit) CinematicCamera::get().endSession();
+            openBrowser();
+        }
+}
+
+namespace {
+
+bool windUiForcedOff() {
+    std::ifstream file(ReplayRecorder::get().libraryDirectory().parent_path() / "library-ui.txt");
+    std::string text;
+    std::getline(file, text);
+    return lowerText(text).find("imgui") != std::string::npos;
+}
+
+}  // namespace
+
+bool ReplayUi::driveWindUiLibrary() {
+    namespace wu = bedrockreplay::windui;
+    if (mWindUiFailed) return false;
+    if (!mWindUiOpen && windUiForcedOff()) {
+        mWindUiFailed = true;
+        return false;
+    }
+    if (mRefreshRequested) refresh();
+
+    auto pathSignature = [](const std::vector<Entry>& list) {
+        std::string result;
+        for (const auto& entry : list) {
+            result += entry.path.string();
+            result += '|';
+            result += std::to_string(entry.size);
+            result += '|';
+            result += std::to_string(static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(entry.modified.time_since_epoch()).count()));
+            result += '\n';
+        }
+        return result;
+    };
+    std::vector<Entry> entries;
+    {
+        std::scoped_lock lock(mMutex);
+        entries = mEntries;
+    }
+    const std::string signature = pathSignature(entries);
+    auto rows = [&] {
+        std::vector<wu::Row> result;
+        result.reserve(entries.size());
+        for (const auto& entry : entries) {
+            result.push_back({entry.path.string(), entry.name, entry.worldName,
+                durationText(entry.durationTicks) + "  |  " + sizeText(entry.size) + "  |  " + modifiedText(entry.path)});
+        }
+        return result;
+    };
+
+    if (!mWindUiOpen) {
+        if (!mWindUi.open(wu::systemBackend(), rows(), mSortMode == SortMode::Name)) {
+            mWindUiFailed = true;
+            return false;
+        }
+        mWindUiOpen = true;
+        mWindUiSignature = signature;
+        {
+            std::scoped_lock lock(mMutex);
+            mWindUiLastStatus = mStatusMessage;
+        }
+    }
+
+    wu::Action action;
+    while (mWindUiOpen && mWindUi.poll(action)) handleWindUiAction(action);
+    if (!mWindUiOpen) return true;  // an action (such as Play) closed the library
+
+    if (mRefreshRequested) {
+        refresh();
+        std::scoped_lock lock(mMutex);
+        entries = mEntries;
+    }
+    const std::string current = pathSignature(entries);
+    if (current != mWindUiSignature) {
+        mWindUiSignature = current;
+        mWindUi.rebuild(rows(), mSortMode == SortMode::Name);
+    }
+
+    std::string status;
+    {
+        std::scoped_lock lock(mMutex);
+        status = mStatusMessage;
+    }
+    if (!status.empty() && status != mWindUiLastStatus) mWindUi.notify("Recordings", status);
+    mWindUiLastStatus = status;
+    return true;
+}
+
+void ReplayUi::handleWindUiAction(const bedrockreplay::windui::Action& action) {
+    namespace wu = bedrockreplay::windui;
+    switch (action.kind) {
+    case wu::ActionKind::Play:
+    case wu::ActionKind::Edit: {
+        Entry chosen;
+        bool found = false;
+        {
+            std::scoped_lock lock(mMutex);
+            for (const auto& entry : mEntries) {
+                if (entry.path.string() == action.path) {
+                    chosen = entry;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (found) playEntry(chosen, action.kind == wu::ActionKind::Edit);
+        break;
+    }
+    case wu::ActionKind::Rename:
+        renameReplay(std::filesystem::path(action.path), action.text);
+        mRefreshRequested = true;
+        break;
+    case wu::ActionKind::Delete:
+        deleteReplayFiles(std::filesystem::path(action.path));
+        mRefreshRequested = true;
+        break;
+    case wu::ActionKind::Refresh: mRefreshRequested = true; break;
+    case wu::ActionKind::Import: requestImport(); break;
+    case wu::ActionKind::SortNewest:
+    case wu::ActionKind::SortName:
+        mSortMode = action.kind == wu::ActionKind::SortName ? SortMode::Name : SortMode::Newest;
+        mRefreshRequested = true;
+        break;
+    case wu::ActionKind::Closed: closeBrowser(); break;
+    }
+}
+
 void ReplayUi::drawBrowser() {
     if (mRefreshRequested) refresh();
     auto& io = ImGui::GetIO();
@@ -843,35 +1001,7 @@ void ReplayUi::drawBrowser() {
         status = mStatusMessage;
     }
 
-    auto playRecording = [&](const Entry& entry, bool edit) {
-        const auto path = entry.path;
-        CinematicCamera::get().endSession();
-        mEditMode.store(false, std::memory_order_release);
-        mReplayControlsHidden.store(false, std::memory_order_release);
-        mEditAutoPausePending.store(false, std::memory_order_release);
-        if (edit) {
-            CinematicCamera::get().beginSession(path, entry.durationTicks);
-            mCameraPropertiesExpanded = false;
-            mAdvancedMode = false;
-            mAdvancedToolsOpen = false;
-            mAdvancedZoom = 1.0f;
-            mAdvancedViewStart = 0.0f;
-            mAdvancedScrubTrack = -1;
-            {
-                std::scoped_lock lock(mMutex);
-                mAdvancedMovePointer = mAdvancedLookPointer = mAdvancedLiftPointer = mAdvancedTurnPointer = -1;
-                mAdvancedMoveX = mAdvancedMoveY = mAdvancedLift = mAdvancedTurn = mAdvancedLookX = mAdvancedLookY = 0;
-            }
-            mEditMode.store(true, std::memory_order_release);
-            mEditAutoPausePending.store(true, std::memory_order_release);
-        }
-        closeBrowser();
-        mRefreshRequested = true;
-        if (!ReplayPlayer::get().open(path)) {
-            if (edit) CinematicCamera::get().endSession();
-            openBrowser();
-        }
-    };
+    auto playRecording = [&](const Entry& entry, bool edit) { playEntry(entry, edit); };
 
     // Header
     const ImVec2 headerMinimum = ImGui::GetCursorScreenPos();
@@ -1241,14 +1371,14 @@ void ReplayUi::drawReplayControls() {
             ImVec2(margin + 5.0f * scale, headerHeight * 0.73f), ColorAccent, 3.0f * scale);
         const float brandSize = 25.0f * scale;
         const ImVec2 brandPos(margin + 24.0f * scale, (headerHeight - brandSize) * 0.5f);
-        draw->AddText(font, brandSize, brandPos, ColorText, "FLASHBACK");
-        const float brandFirstWidth = font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "FLASHBACK").x;
+        draw->AddText(font, brandSize, brandPos, ColorText, "BEDROCK");
+        const float brandFirstWidth = font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "BEDROCK").x;
         draw->AddText(font, brandSize, ImVec2(brandPos.x + brandFirstWidth, brandPos.y),
-            ColorAccent, "BEDROCK");
+            ColorAccent, "REPLAY");
         const char* mode = editor ? "EDITOR / WORLD PREPARATION" : "PLAYER / WORLD PREPARATION";
         const float modeSize = 16.0f * scale;
         const float modeWidth = font->CalcTextSizeA(modeSize, 1000.0f, 0.0f, mode).x;
-        const float brandWidth = brandFirstWidth + font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "BEDROCK").x;
+        const float brandWidth = brandFirstWidth + font->CalcTextSizeA(brandSize, 1000.0f, 0.0f, "REPLAY").x;
         if (display.x - margin - modeWidth > brandPos.x + brandWidth + 18.0f * scale) {
             draw->AddText(font, modeSize,
                 ImVec2(display.x - margin - modeWidth, (headerHeight - modeSize) * 0.5f),
@@ -2369,10 +2499,8 @@ void ReplayUi::frame() {
     const bool recording = recorderState == ReplayRecorder::State::Recording || recorderState == ReplayRecorder::State::Paused;
     const bool browser = browserVisible();
     const bool replay = activeReplayState(ReplayPlayer::get().state());
-    const bool pauseButton = pauseButtonWanted();
     const bool pill = pillWanted();
-    const bool overlay = pill || pauseButton;
-    if (!overlay) mPillVisible.store(false, std::memory_order_release);
+    if (!pill) mPillVisible.store(false, std::memory_order_release);
     {
         static int lastFlags = -2;
         const auto hudFlag = bedrockreplay::input::hudScreenOpen();
@@ -2382,11 +2510,11 @@ void ReplayUi::frame() {
             + (menuFlag ? static_cast<int>(*menuFlag) + 1 : 0) * 10 + (pauseFlag ? static_cast<int>(*pauseFlag) + 1 : 0);
         if (flags != lastFlags) {
             lastFlags = flags;
-            bedrocktools::log::write(ANDROID_LOG_INFO, "screen flags hud=%d menu=%d pause=%d (0=unknown 1=false 2=true) pill=%d",
+            __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "screen flags hud=%d menu=%d pause=%d (0=unknown 1=false 2=true) pill=%d",
                 flags / 100, (flags / 10) % 10, flags % 10, pill ? 1 : 0);
         }
     }
-    if (!browser && !replay && !recording && !overlay) {
+    if (!browser && !replay && !recording && !pill) {
         mRenderReady.store(false, std::memory_order_release);
         mAdvancedInputActive.store(false, std::memory_order_release);
         if (mAdvancedSceneTexture && reinterpret_cast<void*>(eglGetCurrentContext()) == mEglContext)
@@ -2415,7 +2543,7 @@ void ReplayUi::frame() {
     }
 
     if (recording) captureReplayPreview(width, height);
-    if (!browserVisible() && !replay && !overlay) {
+    if (!browserVisible() && !replay && !pill) {
         mRenderReady.store(false, std::memory_order_release);
         return;
     }
@@ -2430,9 +2558,10 @@ void ReplayUi::frame() {
     ImGui_ImplOpenGL3_NewFrame();
     drainInput();
     ImGui::NewFrame();
-    if (browserVisible()) drawBrowser();
-    else if (pauseButton) drawPill(true);
-    else if (pill) drawPill(false);
+    if (browserVisible()) {
+        if (!driveWindUiLibrary()) drawBrowser();
+    }
+    else if (pill) drawPill();
     drawReplayControls();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -2458,7 +2587,6 @@ bool ReplayUi::recentlyRendered() const noexcept {
 }
 
 bool ReplayUi::pillWanted() const {
-    if (!modmenu::moduleEnabled() || !modmenu::pillEnabled()) return false;
     if (browserVisible()) return false;
     if (activeReplayState(ReplayPlayer::get().state())) return false;
     const auto recorderState = ReplayRecorder::get().state();
@@ -2470,57 +2598,10 @@ bool ReplayUi::pillWanted() const {
     return !*hud && !*pause;
 }
 
-bool ReplayUi::pauseButtonWanted() const {
-    if (!modmenu::moduleEnabled() || !modmenu::pauseButtonEnabled()) return false;
-    if (browserVisible()) return false;
-    if (activeReplayState(ReplayPlayer::get().state())) return false;
-    if (ReplayExporter::get().active()) return false;
-    const auto pause = bedrockreplay::input::pauseMenuOpen();
-    return pause && *pause;
-}
-
-void ReplayUi::toggleRecording() {
-    auto& recorder = ReplayRecorder::get();
-    switch (recorder.state()) {
-    case ReplayRecorder::State::Idle:
-    case ReplayRecorder::State::Paused:
-        recorder.start();
-        break;
-    case ReplayRecorder::State::Recording:
-        recorder.stop();
-        break;
-    default:
-        break;
-    }
-}
-
-void ReplayUi::drawPill(bool recordingButton) {
+void ReplayUi::drawPill() {
     const float scale = uiScale();
     auto* draw = ImGui::GetForegroundDrawList();
     const char* label = "Recordings";
-    ImU32 dotColor = ColorAccent;
-    bool stopShape = false;
-    if (recordingButton) {
-        switch (ReplayRecorder::get().state()) {
-        case ReplayRecorder::State::Recording:
-            label = "Stop recording";
-            dotColor = IM_COL32(229, 88, 106, 255);
-            stopShape = true;
-            break;
-        case ReplayRecorder::State::Paused:
-            label = "Resume recording";
-            dotColor = IM_COL32(229, 88, 106, 255);
-            break;
-        case ReplayRecorder::State::Idle:
-            label = "Start recording";
-            dotColor = IM_COL32(229, 88, 106, 255);
-            break;
-        default:
-            label = "Please wait";
-            break;
-        }
-    }
-    mPillAction.store(recordingButton ? 1 : 0, std::memory_order_release);
     const ImVec2 textSize = ImGui::CalcTextSize(label);
     const float height = 42.0f * scale;
     const float dot = 22.0f * scale;
@@ -2531,9 +2612,8 @@ void ReplayUi::drawPill(bool recordingButton) {
     draw->AddRectFilled(minimum, maximum, pressed ? IM_COL32(34, 46, 60, 245) : IM_COL32(18, 24, 32, 238), height * 0.5f);
     draw->AddRect(minimum, maximum, ColorBorder, height * 0.5f, 0, 1.0f);
     const ImVec2 center(minimum.x + 14.0f * scale + dot * 0.5f, minimum.y + height * 0.5f);
-    draw->AddCircleFilled(center, dot * 0.5f, dotColor, 24);
-    if (stopShape) draw->AddRectFilled(ImVec2(center.x - dot * 0.2f, center.y - dot * 0.2f), ImVec2(center.x + dot * 0.2f, center.y + dot * 0.2f), IM_COL32(10, 22, 36, 255), 2.0f);
-    else draw->AddCircleFilled(center, dot * 0.2f, IM_COL32(10, 22, 36, 255), 16);
+    draw->AddCircleFilled(center, dot * 0.5f, ColorAccent, 24);
+    draw->AddCircleFilled(center, dot * 0.2f, IM_COL32(10, 22, 36, 255), 16);
     draw->AddText(ImVec2(center.x + dot * 0.5f + 10.0f * scale, minimum.y + (height - textSize.y) * 0.5f), ColorText, label);
     mPillMinX.store(minimum.x, std::memory_order_release);
     mPillMinY.store(minimum.y, std::memory_order_release);
@@ -2554,10 +2634,7 @@ bool ReplayUi::onPillTouch(const pl::input::TouchEvent& event) {
     if (pointer < 0 || pointer != event.pointerId) return false;
     if (event.action == ActionUp) {
         mPillPointer.store(-1, std::memory_order_release);
-        if (inside) {
-            if (mPillAction.load(std::memory_order_acquire) == 1) toggleRecording();
-            else requestBrowserOpen();
-        }
+        if (inside) requestBrowserOpen();
     } else if (event.action == ActionCancel) {
         mPillPointer.store(-1, std::memory_order_release);
     }

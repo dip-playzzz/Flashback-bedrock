@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WindUiLibrary.hpp"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -77,10 +78,8 @@ private:
     void ensureImGui(float displayWidth, float displayHeight);
     void resetImGui(void* context);
     void drawBrowser();
-    void drawPill(bool recordingButton);
+    void drawPill();
     bool pillWanted() const;
-    bool pauseButtonWanted() const;
-    void toggleRecording();
     bool onPillTouch(const pl::input::TouchEvent& event);
     void drawReplayControls();
     void drawAdvancedControls();
@@ -119,7 +118,6 @@ private:
     std::atomic<float> mPillMaxX{0.0f};
     std::atomic<float> mPillMaxY{0.0f};
     std::atomic_int mPillPointer{-1};
-    std::atomic_int mPillAction{0};
     std::atomic_bool mEditMode{false};
     std::atomic_bool mReplayControlsHidden{false};
     std::atomic_bool mEditAutoPausePending{false};
@@ -145,6 +143,16 @@ private:
     char mSearch[96]{};
     char mRename[96]{};
     SortMode mSortMode{SortMode::Newest};
+
+    // Optional WindUIBE-based Recordings library (falls back to drawBrowser() when unavailable).
+    void playEntry(const Entry& entry, bool edit);
+    bool driveWindUiLibrary();
+    void handleWindUiAction(const bedrockreplay::windui::Action& action);
+    bedrockreplay::windui::Library mWindUi;
+    bool mWindUiOpen{false};
+    bool mWindUiFailed{false};
+    std::string mWindUiSignature;
+    std::string mWindUiLastStatus;
     ReplayExporter::Settings mExportSettings;
     bool mOpenExportPopup{};
     bool mOpenExportResultPopup{};

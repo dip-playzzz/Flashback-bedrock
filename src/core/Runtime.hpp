@@ -3,7 +3,6 @@
 #include "runtime/Lifecycle.hpp"
 
 #include <filesystem>
-#include <string>
 
 namespace bedrocktools::core {
 
@@ -21,8 +20,6 @@ public:
 private:
     bool resolveSignatures();
     bool install();
-    void registerLauncherMenu();
-    std::string mModId;
     std::filesystem::path mResourceDirectory;
     std::filesystem::path mConfigDirectory;
 };

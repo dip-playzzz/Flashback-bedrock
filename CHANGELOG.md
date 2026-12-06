@@ -1,32 +1,25 @@
 # Changelog
 
-## 0.3.2 - log file
-
-- All FlashbackBedrock log lines are also appended to /sdcard/games/FlashbackBedrock/flashback.log (rotated at
-  about 1 MB to flashback.old.log), so a log can be shared without logcat.
-
-## 0.3.1 - loading diagnostics
-
-- Logcat (tag FlashbackBedrock) prints "replay load: ..." while a replay is preparing (on every status change and
-  every 3 s): state, level initialised, network handler, local player, HUD seen closed, snapshot progress.
-- Loading and advanced-editor headers now say FLASHBACK BEDROCK.
-
-## 0.3.0 - Launcher menu integration
+## 0.2.5 - Optional WindUIBE Recordings library (based on 0.2.3)
 
 Added
-- LeviLauncher Mod Menu module "Recordings" (on/off switch) with two settings: show the top-left pill,
-  show the record button on the pause screen.
-- A launcher-drawn "Recordings" HUD button, so it can be moved in the launcher's own HUD/control editor.
-  It opens the Recordings screen.
-- Pause screen: a Start / Stop / Resume recording button (no more /record commands needed).
-- Registration uses dlopen/dlsym on the already-loaded libpreloader.so; if the launcher lacks the API the mod
-  still loads and the ImGui pill keeps working. Logcat tag FlashbackBedrock, lines starting "modmenu:".
+- The Recordings library can be shown through **WindUIBE** (https://github.com/RealBatu20/WindUIBE, MIT), a separate
+  LeviLauncher mod. It is optional and not bundled: flashback-bedrock finds its C functions at runtime with dlsym.
+  Each recording is a section with Play, Edit camera, Rename (input + Save name) and Delete (confirmation dialog);
+  the window also has Sort (Newest / Name), Refresh and Import replay. Status messages appear as WindUI notifications.
+- Automatic fallback: if WindUIBE is not installed, not ready, or "library-ui.txt" next to editor-settings.txt contains
+  `imgui`, the existing ImGui library opens exactly as before. The back button still closes the library.
+- src/replay/WindUiLibrary.hpp/.cpp (client + dlsym backend) and host tests: tests/windui_library_test.cpp,
+  tests/check_json.py (see the header of the test for the commands).
 
-Known issues
-- Not device-tested. Unknown whether the launcher HUD button is visible on the title screen, and whether saved
-  settings are re-applied at startup (defaults: on).
-- Recording start/stop run on the launcher's touch thread; stopping saves the file there.
-- third_party/levilauncher-sdk headers: upstream license not verified (see its README).
+Changed
+- ReplayUi::playEntry() is the former "playRecording" lambda, now shared by both library UIs. No behaviour change.
+- Replay settings are untouched: editor-settings.txt, the replay folder and the .playback format are unchanged.
+
+Not verified
+- Never run on a device. WindUIBE itself reports that on-device behaviour is unverified, and thumbnails are not shown
+  in the WindUI library (its image element accepts only https URLs). Logic and JSON are tested on a PC with a mock
+  backend; ReplayUi.cpp was only syntax-checked with stub headers.
 
 ## 0.2.3 - Recordings pill, no resource pack
 

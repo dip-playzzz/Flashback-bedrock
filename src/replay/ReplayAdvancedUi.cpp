@@ -281,7 +281,7 @@ void ReplayUi::drawAdvancedControls() {
     draw->PushClipRect(titlePos, ImVec2(titlePos.x + titleW, titlePos.y + 34 * s), true);
     const float titleX = titlePos.x;
     draw->AddText(ImVec2(titleX, titlePos.y), Text,
-        compact ? "FLASHBACK BEDROCK" : "FLASHBACK BEDROCK  /  ADVANCED EDITOR");
+        compact ? "BEDROCK REPLAY" : "BEDROCK REPLAY  /  ADVANCED EDITOR");
     const auto name = replay.replayPath().stem().string();
     draw->AddText(ImVec2(titleX, titlePos.y + 17 * s), Dim, name.c_str());
     draw->PopClipRect();
