@@ -1,0 +1,28 @@
+flashback-bedrock
+=================
+Copyright (C) 2026 flashback-bedrock contributors. Licensed under the GNU GPL v3 (see LICENSE).
+
+This is a MODIFIED version of BedrockReplay 0.1.4 (see CHANGELOG.md for changes), as GPLv3 section 5(a) requires.
+
+Upstream and bundled material
+-----------------------------
+- BedrockReplay 0.1.4, MIT License, Copyright (c) 2026 Light  -> LICENSE-BedrockReplay-MIT
+  (MIT permits relicensing derivatives under GPLv3 provided this notice is kept.)
+- The include/bedrocktools SDK headers appear to descend from BedrockTools (MIT, Copyright (c) 2026 RadiantByte).
+  BedrockTools' own license file was not reproduced here; keep its notice if you copy more from it.
+- resources/minecraft.ttf: Minecraftia by Andrew Tyler (http://andrewtyler.net), CC BY-SA.
+- third_party/imgui (MIT, Omar Cornut and contributors), stb headers, Lucide icons (third_party/LUCIDE-LICENSE),
+  and the notices in third_party/SOURCE-LICENSE-NOTICES.txt.
+
+- WindUIBE (MIT, Copyright (c) 2026 RealBatu20) is an OPTIONAL separate mod that this project can talk to at
+  runtime via its public C ABI. Its code is not included; see third_party/windui/README.md.
+
+NOT VERIFIED - check before redistributing
+------------------------------------------
+- lib/libGlossHook.a is a prebuilt binary shipped with upstream. Its license and source were not included.
+  GPLv3 distribution of a combined work needs a compatible license for it.
+- resources/minecraft.ttf is NOT Mojang's font: its metadata says "Minecraftia", Copyright Andrew Tyler 2014,
+  Creative Commons Attribution Share Alike (version not stated in the file). Credit is added above; the exact CC
+  version, and its compatibility with GPLv3, still need checking (only CC BY-SA 4.0 is officially one-way compatible).
+- assets/ images: provenance unknown.
+Minecraft is a trademark of Mojang/Microsoft. This project is not affiliated with them.
