@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.4 - data folder in Android/media
+
+- Recordings (replays/) and flashback.log now live in
+  /storage/emulated/0/Android/media/<launcher package>/FlashbackBedrock/ (package taken from the running process,
+  default org.levimc.launcher), because the launcher has no all-files permission but may write its own media folder.
+  If that folder is not writable the mod falls back to its config folder.
+- Recordings made by older versions stay in the old folder; copy them into the new replays/ folder to list them.
+
+## 0.3.3 - log location
+
+- flashback.log is now written to the mod's config folder (the same place recordings are saved, next to replays/),
+  with /sdcard/games/FlashbackBedrock as a fallback. The first line of each session shows the folder used.
+
 ## 0.3.2 - log file
 
 - All FlashbackBedrock log lines are also appended to /sdcard/games/FlashbackBedrock/flashback.log (rotated at

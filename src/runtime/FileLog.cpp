@@ -16,27 +16,44 @@ constexpr const char* Folder = "/sdcard/games/FlashbackBedrock";
 constexpr std::uintmax_t MaxBytes = 1024 * 1024;
 
 std::mutex gMutex;
+std::filesystem::path gDirectory;
 std::FILE* gFile = nullptr;
 bool gTried = false;
+
+bool tryOpen(const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const std::filesystem::path path = folder / "flashback.log";
+    const auto size = std::filesystem::file_size(path, ec);
+    if (!ec && size > MaxBytes) {
+        std::filesystem::rename(path, folder / "flashback.old.log", ec);
+    }
+    gFile = std::fopen(path.c_str(), "a");
+    if (gFile) {
+        std::fprintf(gFile, "---- session start (%s) ----\n", folder.c_str());
+        std::fflush(gFile);
+    }
+    return gFile != nullptr;
+}
 
 void openLocked() {
     if (gFile || gTried) return;
     gTried = true;
-    std::error_code ec;
-    std::filesystem::create_directories(Folder, ec);
-    const std::filesystem::path path = std::filesystem::path(Folder) / "flashback.log";
-    const auto size = std::filesystem::file_size(path, ec);
-    if (!ec && size > MaxBytes) {
-        std::filesystem::rename(path, std::filesystem::path(Folder) / "flashback.old.log", ec);
-    }
-    gFile = std::fopen(path.c_str(), "a");
-    if (gFile) {
-        std::fprintf(gFile, "---- session start ----\n");
-        std::fflush(gFile);
-    }
+    if (!gDirectory.empty() && tryOpen(gDirectory)) return;
+    tryOpen(Folder);
 }
 
 }  // namespace
+
+void setDirectory(const std::filesystem::path& directory) {
+    std::scoped_lock lock(gMutex);
+    if (gFile) {
+        std::fclose(gFile);
+        gFile = nullptr;
+    }
+    gDirectory = directory;
+    gTried = false;
+}
 
 void write(int priority, const char* format, ...) {
     char buffer[1024];

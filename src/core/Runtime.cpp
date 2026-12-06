@@ -1,4 +1,6 @@
 #include <android/log.h>
+#include <string>
+#include <cstdio>
 #include "runtime/FileLog.hpp"
 #include "bedrocktools/Version.hpp"
 #include "runtime/ModMenuBridge.hpp"
@@ -91,16 +93,49 @@ void Runtime::minecraftLoaded() {
     if (enabled.load(std::memory_order_acquire)) install();
 }
 
+namespace {
+
+// The launcher has no all-files permission, but every app may write to its own Android/media/<package> folder.
+// Use <that>/FlashbackBedrock for recordings and logs; fall back to the mod's config folder if it is not writable.
+std::filesystem::path pickDataDirectory(const std::filesystem::path& fallback) {
+    std::string package = "org.levimc.launcher";
+    if (std::FILE* file = std::fopen("/proc/self/cmdline", "r")) {
+        char buffer[256] = {};
+        std::fread(buffer, 1, sizeof(buffer) - 1, file);
+        std::fclose(file);
+        std::string name(buffer);
+        const auto colon = name.find(':');
+        if (colon != std::string::npos) name.resize(colon);
+        if (name.find('.') != std::string::npos && name.find('/') == std::string::npos) package = name;
+    }
+    const std::filesystem::path media = std::filesystem::path("/storage/emulated/0/Android/media") / package / "FlashbackBedrock";
+    std::error_code error;
+    std::filesystem::create_directories(media, error);
+    const auto probe = media / ".write_test";
+    bool writable = false;
+    if (std::FILE* file = std::fopen(probe.c_str(), "w")) {
+        writable = true;
+        std::fclose(file);
+        std::filesystem::remove(probe, error);
+    }
+    return writable ? media : fallback;
+}
+
+}  // namespace
+
 bool Runtime::load(JavaVM* vm, const PLModInfo* info) {
     if (!vm || !info || info->size < sizeof(PLModInfo) || !info->mod_root_path) return false;
     const std::filesystem::path root(info->mod_root_path);
     mModId = info->mod_id ? info->mod_id : "";
-    bedrocktools::log::write(ANDROID_LOG_INFO, "FlashbackBedrock %s loaded (mod id '%s')", std::string(bedrocktools::Version).c_str(), mModId.c_str());
     mResourceDirectory = root / "resources";
     mConfigDirectory = root / "config";
     std::error_code error;
     std::filesystem::create_directories(mConfigDirectory, error);
-    replay::ReplayRecorder::get().setStorageDirectory(mConfigDirectory);
+    const auto dataDirectory = pickDataDirectory(mConfigDirectory);
+    bedrocktools::log::setDirectory(dataDirectory);
+    bedrocktools::log::write(ANDROID_LOG_INFO, "FlashbackBedrock %s loaded (mod id '%s'), data folder %s",
+        std::string(bedrocktools::Version).c_str(), mModId.c_str(), dataDirectory.c_str());
+    replay::ReplayRecorder::get().setStorageDirectory(dataDirectory);
     GlossSetLog(false);
     GlossInit(false);
     auto minecraftName = "libminecraftpe.so";
