@@ -1,5 +1,4 @@
 #include <android/log.h>
-#include "runtime/FileLog.hpp"
 #include "ReplayPlayer.hpp"
 #include "ReplayActorAnimation.hpp"
 
@@ -1839,7 +1838,8 @@ void ReplayPlayer::onClientUpdate() {
             if (mStatus != lastDiagStatus || now - lastDiag >= std::chrono::seconds(3)) {
                 lastDiagStatus = mStatus;
                 lastDiag = now;
-                bedrocktools::log::write(ANDROID_LOG_INFO, "replay load: state=%d status='%s' levelInit=%d net=%d player=%d hudSeenClosed=%d cfgApplied=%d chunksDispatched=%d snapIdx=%zu/%zu",
+                __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock",
+                    "replay load: state=%d status='%s' levelInit=%d net=%d player=%d hudSeenClosed=%d cfgApplied=%d chunksDispatched=%d snapIdx=%zu/%zu",
                     static_cast<int>(mState), mStatus.c_str(), mReplayLevelInitialized ? 1 : 0,
                     mNetworkIdentifier ? 1 : 0, mLocalPlayer ? 1 : 0, mSawHudClosedAfterLaunch ? 1 : 0,
                     mSnapshotConfigurationApplied ? 1 : 0, mSnapshotLevelChunksDispatched ? 1 : 0,

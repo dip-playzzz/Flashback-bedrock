@@ -3,7 +3,6 @@
 #include "pl/ModMenu.hpp"
 
 #include <android/log.h>
-#include "runtime/FileLog.hpp"
 #include <dlfcn.h>
 
 #include <atomic>
@@ -29,7 +28,7 @@ UnregisterFn gUnregisterModule = nullptr;
 UnregisterFn gUnregisterButton = nullptr;
 
 void logLine(int priority, const char* text) {
-    bedrocktools::log::write(priority, "modmenu: %s", text);
+    __android_log_print(priority, "FlashbackBedrock", "modmenu: %s", text);
 }
 
 bool parseBool(std::string_view value) {

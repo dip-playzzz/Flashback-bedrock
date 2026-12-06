@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <android/log.h>
-#include "runtime/FileLog.hpp"
 #include "runtime/ModMenuBridge.hpp"
 #include <cctype>
 #include <chrono>
@@ -2382,7 +2381,7 @@ void ReplayUi::frame() {
             + (menuFlag ? static_cast<int>(*menuFlag) + 1 : 0) * 10 + (pauseFlag ? static_cast<int>(*pauseFlag) + 1 : 0);
         if (flags != lastFlags) {
             lastFlags = flags;
-            bedrocktools::log::write(ANDROID_LOG_INFO, "screen flags hud=%d menu=%d pause=%d (0=unknown 1=false 2=true) pill=%d",
+            __android_log_print(ANDROID_LOG_INFO, "FlashbackBedrock", "screen flags hud=%d menu=%d pause=%d (0=unknown 1=false 2=true) pill=%d",
                 flags / 100, (flags / 10) % 10, flags % 10, pill ? 1 : 0);
         }
     }
