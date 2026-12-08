@@ -12,6 +12,7 @@
 #include "core/memory/Rtti.hpp"
 #include "runtime/FileLog.hpp"
 #include <android/log.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
@@ -43,7 +44,7 @@ int dimensionIdOf(const void* dimension) {
 bool safeRead(const void* address, void* out, std::size_t size) {
     iovec local{out, size};
     iovec remote{const_cast<void*>(address), size};
-    return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+    return syscall(__NR_process_vm_readv, static_cast<long>(getpid()), &local, 1UL, &remote, 1UL, 0UL) == static_cast<ssize_t>(size);
 }
 
 // Best-effort C++ type name of an object, via vptr[-1] -> typeinfo -> name. Diagnostics only.

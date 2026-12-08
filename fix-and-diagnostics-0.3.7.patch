@@ -1,0 +1,197 @@
+diff -ruN a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md	2026-12-08 09:28:32.000000000 +0000
++++ b/CHANGELOG.md	2026-12-08 10:17:40.882336868 +0000
+@@ -1,5 +1,15 @@
+ # Changelog
+ 
++## 0.3.7 - build fix + handshake diagnostics
++
++- Build fix: process_vm_readv is only declared from Android API 23, so the CI (lower default API) failed on 0.3.6.
++  It is now called through syscall(__NR_process_vm_readv, ...), which compiles at any API level.
++- flashback.log also records what happens after a replay world starts: each handshake hook call
++  ("hook ResourcePacksInfo/ResourcePackStack ..."), whether the recorded packet replaced the game's
++  ("replay handshake: ... replaced=..."), the result of "content::prepare", the first 80 client packets
++  received/sent after the handshake ("client received/sent packet id=...") and the first local-player ticks
++  during loading. Meant to find why loading stops at "Replay network handler ready". No behaviour change.
++
+ ## 0.3.6 - BlockSource slot check
+ 
+ - When a recording starts, flashback.log gets one line: "BlockSource check: dimension=..., slot53 -> ..., slot37 -> ...".
+diff -ruN a/include/bedrocktools/Version.hpp b/include/bedrocktools/Version.hpp
+--- a/include/bedrocktools/Version.hpp	2026-12-08 09:28:32.000000000 +0000
++++ b/include/bedrocktools/Version.hpp	2026-12-08 10:17:40.882258745 +0000
+@@ -8,7 +8,7 @@
+ inline constexpr std::string_view Name = "FlashbackBedrock";
+ inline constexpr std::string_view Author = "flashback-bedrock contributors (fork of BedrockReplay by MrPokeG)";
+ inline constexpr std::string_view Description = "Flashback-style replay recording, playback, and export mod for Minecraft Bedrock (26.66).";
+-inline constexpr std::string_view Version = "0.3.6";
++inline constexpr std::string_view Version = "0.3.7";
+ inline constexpr std::uint32_t SdkVersion = 1;
+ inline constexpr std::string_view RuntimeLibrary = "libFlashbackBedrock.so";
+ 
+diff -ruN a/src/core/GameHooks.cpp b/src/core/GameHooks.cpp
+--- a/src/core/GameHooks.cpp	2026-12-04 05:30:01.000000000 +0000
++++ b/src/core/GameHooks.cpp	2026-12-08 10:17:40.871921161 +0000
+@@ -1,3 +1,5 @@
++#include "runtime/FileLog.hpp"
++#include <android/log.h>
+ #include "GameHooks.hpp"
+ #include <bedrocktools/Version.hpp>
+ 
+@@ -94,15 +96,21 @@
+ }
+ 
+ void resourcePacksInfoHandleDetour(void* dispatcher, void* networkIdentifier, void* networkCallback, std::shared_ptr<bedrocktools::sdk::Packet>& packet) {
++    bedrocktools::log::packetBudget().store(80);
++    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: packet=%d original=%d", packet ? 1 : 0, resourcePacksInfoHandleOriginal ? 1 : 0);
+     PacketHandleEvent event{PacketHandleKind::ResourcePacksInfo, networkIdentifier, networkCallback, &packet};
+     bus().publish(event);
++    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: handing %s packet to the game", event.packet && *event.packet ? "a" : "no");
+     if (resourcePacksInfoHandleOriginal) resourcePacksInfoHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
++    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: game handler returned");
+ }
+ 
+ void resourcePackStackHandleDetour(void* dispatcher, void* networkIdentifier, void* networkCallback, std::shared_ptr<bedrocktools::sdk::Packet>& packet) {
++    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: packet=%d", packet ? 1 : 0);
+     PacketHandleEvent event{PacketHandleKind::ResourcePackStack, networkIdentifier, networkCallback, &packet};
+     bus().publish(event);
+     if (resourcePackStackHandleOriginal) resourcePackStackHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
++    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: game handler returned");
+ }
+ 
+ EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {
+diff -ruN a/src/replay/ReplayContent.cpp b/src/replay/ReplayContent.cpp
+--- a/src/replay/ReplayContent.cpp	2026-12-04 05:30:01.000000000 +0000
++++ b/src/replay/ReplayContent.cpp	2026-12-08 10:17:40.872236740 +0000
+@@ -1,3 +1,5 @@
++#include "runtime/FileLog.hpp"
++#include <android/log.h>
+ #include "ReplayContent.hpp"
+ 
+ #include "NativePacket.hpp"
+@@ -758,9 +760,12 @@
+             recordedStack.reset();
+         }
+         prepared = true;
++        bedrocktools::log::write(ANDROID_LOG_INFO, "content::prepare ok: info=%d stack=%d startGame=%d customBlocks=%zu",
++            recordedInfo ? 1 : 0, recordedStack ? 1 : 0, recordedStartGame ? 1 : 0, blockNames.size());
+         return true;
+     } catch (const std::exception& failure) { error = "Replay custom content: " + std::string(failure.what()); }
+     catch (...) { error = "Replay custom content preparation failed"; }
++    bedrocktools::log::write(ANDROID_LOG_ERROR, "content::prepare failed: %s", error.c_str());
+     release();
+     return false;
+ }
+diff -ruN a/src/replay/ReplayPlayer.cpp b/src/replay/ReplayPlayer.cpp
+--- a/src/replay/ReplayPlayer.cpp	2026-12-06 08:01:49.000000000 +0000
++++ b/src/replay/ReplayPlayer.cpp	2026-12-08 10:17:40.873271452 +0000
+@@ -1956,7 +1956,9 @@
+     const auto id = event.kind == bedrocktools::events::PacketHandleKind::ResourcePacksInfo
+         ? static_cast<std::int32_t>(MinecraftPacketIds::ResourcePacksInfo)
+         : static_cast<std::int32_t>(MinecraftPacketIds::ResourcePackStack);
+-    if (auto replacement = content::handshakePacket(id)) *event.packet = std::move(replacement);
++    auto replacement = content::handshakePacket(id);
++    bedrocktools::log::write(ANDROID_LOG_INFO, "replay handshake: packet id=%d replaced=%d", static_cast<int>(id), replacement ? 1 : 0);
++    if (replacement) *event.packet = std::move(replacement);
+ }
+ 
+ void ReplayPlayer::onConfigurationPacket(std::shared_ptr<bedrocktools::sdk::Packet>& packet) {
+diff -ruN a/src/replay/ReplayRecorder.cpp b/src/replay/ReplayRecorder.cpp
+--- a/src/replay/ReplayRecorder.cpp	2026-12-08 09:28:32.000000000 +0000
++++ b/src/replay/ReplayRecorder.cpp	2026-12-08 10:17:40.882133136 +0000
+@@ -12,6 +12,7 @@
+ #include "core/memory/Rtti.hpp"
+ #include "runtime/FileLog.hpp"
+ #include <android/log.h>
++#include <sys/syscall.h>
+ #include <sys/uio.h>
+ #include <unistd.h>
+ 
+@@ -43,7 +44,7 @@
+ bool safeRead(const void* address, void* out, std::size_t size) {
+     iovec local{out, size};
+     iovec remote{const_cast<void*>(address), size};
+-    return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
++    return syscall(__NR_process_vm_readv, static_cast<long>(getpid()), &local, 1UL, &remote, 1UL, 0UL) == static_cast<ssize_t>(size);
+ }
+ 
+ // Best-effort C++ type name of an object, via vptr[-1] -> typeinfo -> name. Diagnostics only.
+diff -ruN a/src/replay/ReplayRuntime.cpp b/src/replay/ReplayRuntime.cpp
+--- a/src/replay/ReplayRuntime.cpp	2026-12-06 08:01:49.000000000 +0000
++++ b/src/replay/ReplayRuntime.cpp	2026-12-08 10:17:40.873567625 +0000
+@@ -243,6 +243,10 @@
+     const bedrocktools::sdk::Packet* packet,
+     std::uint32_t size
+ ) {
++    if (packet && bedrocktools::log::packetBudget().load(std::memory_order_relaxed) > 0
++        && bedrocktools::log::packetBudget().fetch_sub(1) > 0) {
++        bedrocktools::log::write(ANDROID_LOG_INFO, "client received packet id=%d", native::packetId(*packet));
++    }
+     if (active.load(std::memory_order_acquire) && packet && shouldObserveClientTraffic()
+         && trackerType(self) == 0 && !usesDecodedCapture(*packet)) {
+         ReplayRecorder::get().observeClientPacket(*packet);
+@@ -256,6 +260,10 @@
+     const bedrocktools::sdk::Packet* packet,
+     std::uint32_t size
+ ) {
++    if (packet && bedrocktools::log::packetBudget().load(std::memory_order_relaxed) > 0
++        && bedrocktools::log::packetBudget().fetch_sub(1) > 0) {
++        bedrocktools::log::write(ANDROID_LOG_INFO, "client sent packet id=%d", native::packetId(*packet));
++    }
+     if (active.load(std::memory_order_acquire) && packet && shouldObserveClientTraffic() && trackerType(self) == 1
+         && packet != directLocalEquipmentPacket
+         && (!usesDecodedCapture(*packet) || (!sendToServerHook && isLocalPlayerEquipmentPacket(*packet)))) {
+@@ -616,6 +624,16 @@
+         if (before == ReplayRecorder::State::Starting && recorder.state() == ReplayRecorder::State::Idle) {
+             displayReplayMessage(recorder.status());
+         }
++        {
++            static std::atomic_int loggedTicks{0};
++            const auto loadState = ReplayPlayer::get().state();
++            if ((loadState == ReplayPlayer::State::StartingWorld || loadState == ReplayPlayer::State::LoadingSnapshot)
++                && loggedTicks.load() < 5) {
++                loggedTicks.fetch_add(1);
++                bedrocktools::log::write(ANDROID_LOG_INFO, "local player tick during replay load: player=%d state=%d",
++                    event.player ? 1 : 0, static_cast<int>(loadState));
++            }
++        }
+         ReplayPlayer::get().tick(event.player);
+         ReplayPlayer::get().refreshPlayerViews(event.player);
+         CinematicCamera::get().onPlayerTick(event.player);
+diff -ruN a/src/runtime/FileLog.cpp b/src/runtime/FileLog.cpp
+--- a/src/runtime/FileLog.cpp	2026-12-06 11:25:24.000000000 +0000
++++ b/src/runtime/FileLog.cpp	2026-12-08 10:17:40.873712385 +0000
+@@ -10,6 +10,12 @@
+ #include <system_error>
+ 
+ namespace bedrocktools::log {
++
++std::atomic_int& packetBudget() {
++    static std::atomic_int budget{0};
++    return budget;
++}
++
+ namespace {
+ 
+ constexpr const char* Folder = "/sdcard/games/FlashbackBedrock";
+diff -ruN a/src/runtime/FileLog.hpp b/src/runtime/FileLog.hpp
+--- a/src/runtime/FileLog.hpp	2026-12-06 11:39:18.000000000 +0000
++++ b/src/runtime/FileLog.hpp	2026-12-08 10:17:40.873779828 +0000
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <atomic>
+ #include <filesystem>
+ 
+ namespace bedrocktools::log {
+@@ -11,6 +12,10 @@
+ // Writes to logcat (tag "FlashbackBedrock") and appends to flashback.log in the replay folder
+ // (default /sdcard/games/FlashbackBedrock/flashback.log, rotated at ~1 MB), so a log can be shared
+ // without logcat.
++// Number of upcoming client packets (received/sent) the network hooks should log. The
++// ResourcePacksInfo hook refills it, so the packet flow right after a handshake is visible in the log.
++std::atomic_int& packetBudget();
++
+ void write(int priority, const char* format, ...) __attribute__((format(printf, 2, 3)));
+ 
+ }

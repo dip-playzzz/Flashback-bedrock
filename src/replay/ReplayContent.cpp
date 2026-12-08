@@ -1,3 +1,5 @@
+#include "runtime/FileLog.hpp"
+#include <android/log.h>
 #include "ReplayContent.hpp"
 
 #include "NativePacket.hpp"
@@ -758,9 +760,12 @@ bool prepare(const std::vector<SerializedPacket>& packets, std::string& error) {
             recordedStack.reset();
         }
         prepared = true;
+        bedrocktools::log::write(ANDROID_LOG_INFO, "content::prepare ok: info=%d stack=%d startGame=%d customBlocks=%zu",
+            recordedInfo ? 1 : 0, recordedStack ? 1 : 0, recordedStartGame ? 1 : 0, blockNames.size());
         return true;
     } catch (const std::exception& failure) { error = "Replay custom content: " + std::string(failure.what()); }
     catch (...) { error = "Replay custom content preparation failed"; }
+    bedrocktools::log::write(ANDROID_LOG_ERROR, "content::prepare failed: %s", error.c_str());
     release();
     return false;
 }

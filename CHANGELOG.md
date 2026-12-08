@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.7 - build fix + handshake diagnostics
+
+- Build fix: process_vm_readv is only declared from Android API 23, so the CI (lower default API) failed on 0.3.6.
+  It is now called through syscall(__NR_process_vm_readv, ...), which compiles at any API level.
+- flashback.log also records what happens after a replay world starts: each handshake hook call
+  ("hook ResourcePacksInfo/ResourcePackStack ..."), whether the recorded packet replaced the game's
+  ("replay handshake: ... replaced=..."), the result of "content::prepare", the first 80 client packets
+  received/sent after the handshake ("client received/sent packet id=...") and the first local-player ticks
+  during loading. Meant to find why loading stops at "Replay network handler ready". No behaviour change.
+
 ## 0.3.6 - BlockSource slot check
 
 - When a recording starts, flashback.log gets one line: "BlockSource check: dimension=..., slot53 -> ..., slot37 -> ...".
