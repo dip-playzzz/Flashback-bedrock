@@ -1,12 +1,17 @@
 # Changelog
 
-## 0.3.5 - handshake diagnostics
+## 0.3.6 - BlockSource slot check
 
-- flashback.log now also records what happens after a replay world starts: each handshake hook call
-  ("hook ResourcePacksInfo/ResourcePackStack ..."), whether the recorded packet replaced the game's
-  ("replay handshake: ... replaced=..."), the result of "content::prepare", the first 80 client packets
-  received/sent after the handshake ("client received/sent packet id=..."), and the first local-player ticks
-  during loading. No behaviour change. Meant to find why loading stops at "Replay network handler ready".
+- When a recording starts, flashback.log gets one line: "BlockSource check: dimension=..., slot53 -> ..., slot37 -> ...".
+  It names the C++ types returned by BlockSource vtable slots 53 (used as getChunkSource) and 37 (also a small
+  field getter), so we can tell which slot returns the ChunkSource. Reads are crash-safe (process_vm_readv).
+
+## 0.3.5 - wrong vtable slot for dimension id
+
+- Disassembly of the 26.66 library shows BlockSource vtable slot 18 (used as getDimensionId) is actually a chunk-area
+  check taking an AABB and a bool. The recorder called it with no arguments. The recorder now identifies the dimension
+  from its concrete class (Overworld 0, Nether 1, The End 2) instead of calling that slot.
+- Verified: BlockSource slot 64 (fireBlockChanged) and its 9-argument layout match the hook.
 
 ## 0.3.4 - data folder in Android/media
 

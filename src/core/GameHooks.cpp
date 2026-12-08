@@ -1,5 +1,3 @@
-#include "runtime/FileLog.hpp"
-#include <android/log.h>
 #include "GameHooks.hpp"
 #include <bedrocktools/Version.hpp>
 
@@ -96,21 +94,15 @@ void levelDtorDetour(void* level) {
 }
 
 void resourcePacksInfoHandleDetour(void* dispatcher, void* networkIdentifier, void* networkCallback, std::shared_ptr<bedrocktools::sdk::Packet>& packet) {
-    bedrocktools::log::packetBudget().store(80);
-    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: packet=%d original=%d", packet ? 1 : 0, resourcePacksInfoHandleOriginal ? 1 : 0);
     PacketHandleEvent event{PacketHandleKind::ResourcePacksInfo, networkIdentifier, networkCallback, &packet};
     bus().publish(event);
-    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: handing %s packet to the game", event.packet && *event.packet ? "a" : "no");
     if (resourcePacksInfoHandleOriginal) resourcePacksInfoHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
-    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: game handler returned");
 }
 
 void resourcePackStackHandleDetour(void* dispatcher, void* networkIdentifier, void* networkCallback, std::shared_ptr<bedrocktools::sdk::Packet>& packet) {
-    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: packet=%d", packet ? 1 : 0);
     PacketHandleEvent event{PacketHandleKind::ResourcePackStack, networkIdentifier, networkCallback, &packet};
     bus().publish(event);
     if (resourcePackStackHandleOriginal) resourcePackStackHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
-    bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: game handler returned");
 }
 
 EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {

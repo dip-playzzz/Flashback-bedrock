@@ -1956,9 +1956,7 @@ void ReplayPlayer::onPacketHandle(const bedrocktools::events::PacketHandleEvent&
     const auto id = event.kind == bedrocktools::events::PacketHandleKind::ResourcePacksInfo
         ? static_cast<std::int32_t>(MinecraftPacketIds::ResourcePacksInfo)
         : static_cast<std::int32_t>(MinecraftPacketIds::ResourcePackStack);
-    auto replacement = content::handshakePacket(id);
-    bedrocktools::log::write(ANDROID_LOG_INFO, "replay handshake: packet id=%d replaced=%d", static_cast<int>(id), replacement ? 1 : 0);
-    if (replacement) *event.packet = std::move(replacement);
+    if (auto replacement = content::handshakePacket(id)) *event.packet = std::move(replacement);
 }
 
 void ReplayPlayer::onConfigurationPacket(std::shared_ptr<bedrocktools::sdk::Packet>& packet) {

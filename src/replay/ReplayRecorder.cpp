@@ -9,6 +9,11 @@
 #include <bedrocktools/sdk/offsets/Network.hpp>
 #include <bedrocktools/sdk/offsets/Content.hpp>
 #include <bedrocktools/memory/Signatures.hpp>
+#include "core/memory/Rtti.hpp"
+#include "runtime/FileLog.hpp"
+#include <android/log.h>
+#include <sys/uio.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -24,6 +29,49 @@
 
 namespace bedrocktools::replay {
 namespace {
+
+// BlockSource vtable slot 18 is NOT getDimensionId on 26.66 (it is a chunk-area check taking an AABB), so the
+// dimension is identified from the concrete Dimension class instead: Overworld 0, Nether 1, The End 2.
+int dimensionIdOf(const void* dimension) {
+    if (!dimension) return 0;
+    if (bedrocktools::core::rtti::isInstance(dimension, "15NetherDimension")) return 1;
+    if (bedrocktools::core::rtti::isInstance(dimension, "15TheEndDimension")) return 2;
+    return 0;
+}
+
+// Reads memory without risking a crash (returns false for invalid addresses).
+bool safeRead(const void* address, void* out, std::size_t size) {
+    iovec local{out, size};
+    iovec remote{const_cast<void*>(address), size};
+    return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+}
+
+// Best-effort C++ type name of an object, via vptr[-1] -> typeinfo -> name. Diagnostics only.
+std::string objectTypeName(const void* object) {
+    if (!object) return "null";
+    const auto value = reinterpret_cast<std::uintptr_t>(object);
+    if (value < 0x10000 || (value & 7) != 0) return "not a pointer";
+    void* vtable = nullptr;
+    if (!safeRead(object, &vtable, sizeof(vtable))) return "unreadable object";
+    void* typeInfo = nullptr;
+    if (!safeRead(reinterpret_cast<const char*>(vtable) - sizeof(void*), &typeInfo, sizeof(typeInfo))) return "no vtable";
+    const char* namePointer = nullptr;
+    if (!typeInfo || !safeRead(reinterpret_cast<const char*>(typeInfo) + sizeof(void*), &namePointer, sizeof(namePointer))) return "no typeinfo";
+    char name[96] = {};
+    if (!namePointer || !safeRead(namePointer, name, sizeof(name) - 1)) return "no name";
+    return name;
+}
+
+void logBlockSourceTypes(bedrocktools::sdk::BlockSource* region, const void* dimension) {
+    static bool logged = false;
+    if (logged || !region) return;
+    logged = true;
+    const auto* viaSlot53 = bedrocktools::sdk::virtualCall<const void*>(region, 53);
+    const auto* viaSlot37 = bedrocktools::sdk::virtualCall<const void*>(region, 37);
+    bedrocktools::log::write(ANDROID_LOG_INFO, "BlockSource check: dimension=%s, slot53 -> %s, slot37 -> %s",
+        objectTypeName(dimension).c_str(), objectTypeName(viaSlot53).c_str(), objectTypeName(viaSlot37).c_str());
+}
+
 
 using bedrocktools::sdk::MinecraftPacketIds;
 
@@ -293,7 +341,7 @@ bool ReplayRecorder::captureFreshLevelChunksLocked(
     auto* source = region ? region->chunkSource() : nullptr;
     if (!source) return false;
 
-    const auto mode = mChunkRequestModes.find(region->dimensionId());
+    const auto mode = mChunkRequestModes.find(dimensionIdOf(dimension));
     const bool requestMode = mode != mChunkRequestModes.end() && mode->second;
 
     const auto center = playerChunkColumn(player.position());
@@ -325,7 +373,7 @@ bool ReplayRecorder::captureNewLevelChunksLocked(
     auto* source = region ? region->chunkSource() : nullptr;
     if (!source) return false;
 
-    const auto mode = mChunkRequestModes.find(region->dimensionId());
+    const auto mode = mChunkRequestModes.find(dimensionIdOf(dimension));
     const bool requestMode = mode != mChunkRequestModes.end() && mode->second;
 
     std::vector<SerializedPacket> levelPackets;
@@ -776,7 +824,8 @@ bool ReplayRecorder::beginRecordingLocked(bedrocktools::sdk::Player& player) {
         return false;
     }
 
-    const int dimensionId = region->dimensionId();
+    logBlockSourceTypes(region, dimension);
+    const int dimensionId = dimensionIdOf(dimension);
     const auto position = player.position();
     const auto rotation = player.rotation();
     SnapshotContext context{};
