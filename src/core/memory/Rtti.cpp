@@ -1,3 +1,4 @@
+// Changed by dip-playzzz (2026): fixed vtable offsets for 1.26.71.
 #include "Rtti.hpp"
 
 #include <algorithm>
@@ -104,6 +105,49 @@ void** resolve(std::string_view typeName) {
     return nullptr;
 }
 
+// Minecraft 1.26.71 has no RTTI names: vtable offsets matched from 1.26.66.
+struct KnownTable { std::string_view name; std::uintptr_t table; std::uintptr_t first; };
+constexpr KnownTable KnownTables[] = {
+    {"16ScreenController", 0x13ac8210, 0x924e240},
+    {"11BlockSource", 0x13e80990, 0xfcc2c14},
+    {"20ReadOnlyBinaryStream", 0x14075520, 0x136456a4},
+    {"12BinaryStream", 0x14074710, 0x136456a4},
+    {"16VarIntDataOutput", 0x14074880, 0x1364570c},
+    {"18MobEquipmentPacket", 0x13d135f0, 0x80de6dc},
+    {"23MobArmorEquipmentPacket", 0x13d13690, 0xd3d75c0},
+    {"15NetherDimension", 0x139efc18, 0x7fdb058},
+    {"15TheEndDimension", 0x139f0238, 0x7fe03a0},
+    {"12BlockPalette", 0x13e81250, 0xfcd6400},
+    {"16BlockHashPalette", 0x13e80948, 0xfcd6498},
+    {"23TouchGlyphButtonControl", 0x1401f768, 0x13496e10},
+    {"32TouchTapOrHoldGlyphButtonControl", 0x1401f7b8, 0x134af8a4},
+    {"22TouchTextButtonControl", 0x1401f808, 0x13497a14},
+    {"31TouchMoveAndTurnInteractControl", 0x1401f978, 0x134aade0},
+    {"13MinecraftGame", 0x13a98670, 0x8fccda0},
+};
+
+void** knownTable(std::string_view typeName) {
+    std::uintptr_t base{};
+    dl_iterate_phdr([](dl_phdr_info* info, std::size_t, void* out) {
+        const std::string_view path(info->dlpi_name ? info->dlpi_name : "");
+        if (!path.ends_with("libminecraftpe.so")) return 0;
+        *static_cast<std::uintptr_t*>(out) = info->dlpi_addr;
+        return 1;
+    }, &base);
+    if (!base) return nullptr;
+    for (const auto& known : KnownTables) {
+        if (known.name != typeName) continue;
+        auto** table = reinterpret_cast<void**>(base + known.table);
+        // Guard against other game versions: the address must be readable data holding the expected function.
+        for (const auto& segment : image().segments) {
+            const auto address = reinterpret_cast<std::uintptr_t>(table);
+            if (address >= segment.begin && address + sizeof(void*) <= segment.end
+                && reinterpret_cast<std::uintptr_t>(table[0]) == base + known.first) return table;
+        }
+    }
+    return nullptr;
+}
+
 std::mutex cacheMutex;
 std::unordered_map<std::string, void**> cache;
 
@@ -115,6 +159,7 @@ void** vtable(std::string_view typeName) {
     const auto found = cache.find(key);
     if (found != cache.end()) return found->second;
     auto** result = resolve(typeName);
+    if (!result) result = knownTable(typeName);
     cache.emplace(key, result);
     return result;
 }

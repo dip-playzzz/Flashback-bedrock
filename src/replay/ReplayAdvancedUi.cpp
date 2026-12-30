@@ -1,3 +1,5 @@
+// Changed by dip-playzzz (2026): added camera shake.
+#include "CameraShake.hpp"
 #include "ReplayUi.hpp"
 #include "ReplayIcons.hpp"
 #include "CinematicCamera.hpp"
@@ -716,6 +718,15 @@ void ReplayUi::drawAdvancedControls() {
                 mAdvancedToolsOpen = false;
             }
             if (flatRow(0xe18e, "Delete camera key", "##DeleteCamera", rowH, Dim, false, cameraSelectionValid)) camera.deleteSelected();
+            ImGui::Separator();
+            float shake = gShakeStrength.load();
+            float shakeSpeed = gShakeSpeed.load();
+            ImGui::Text("Camera shake");
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderFloat("##Shake", &shake, 0.0f, 5.0f, "%.1f deg")) gShakeStrength.store(shake);
+            ImGui::Text("Shake speed");
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderFloat("##ShakeSpeed", &shakeSpeed, 0.2f, 5.0f, "%.1f Hz")) gShakeSpeed.store(shakeSpeed);
             ImGui::Separator();
             for (std::size_t i = 0; i < keys.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i));

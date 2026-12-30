@@ -9,3 +9,5 @@ The Android View UI bridge is adapted from LeviTunes by dip-playzzz and is
 relicensed here by its author under Apache-2.0.
 
 Third-party components keep their own licenses (see third_party/ and lib/).
+
+Includes code from Replayplus 2.1.6, Copyright 2026 Lavish Thakur, Apache-2.0.

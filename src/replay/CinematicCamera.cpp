@@ -1,5 +1,7 @@
+// Changed by dip-playzzz (2026): added camera shake.
 #include <android/log.h>
 #include "CinematicCamera.hpp"
+#include "CameraShake.hpp"
 #include "CameraVisibility.hpp"
 
 #include "ReplayExporter.hpp"
@@ -706,7 +708,8 @@ void CinematicCamera::applyCamera(void* renderer, void* camera) {
         if (shouldApplyLocked(exporting)) {
             mEditorMotion.reset();
             mEditorCamera.reset();
-            pose = mPath.sample(ReplayPlayer::get().renderTick(), currentDimension());
+            pose = shaken(mPath.sample(ReplayPlayer::get().renderTick(), currentDimension()),
+                ReplayPlayer::get().renderTick());
         } else if (shouldFollowLocked(exporting)) {
             mEditorMotion.reset();
             pose = playerCameraLocked();
@@ -736,7 +739,8 @@ void CinematicCamera::applyRendererCamera(void* renderer, void* renderCameraComp
     {
         std::scoped_lock lock(mMutex);
         if (shouldApplyLocked(exporterApplyingCamera())) {
-            pose = mPath.sample(ReplayPlayer::get().renderTick(), currentDimension());
+            pose = shaken(mPath.sample(ReplayPlayer::get().renderTick(), currentDimension()),
+                ReplayPlayer::get().renderTick());
         } else if (shouldFollowLocked(exporterApplyingCamera())) {
             pose = playerCameraLocked();
             if (!pose) pose = mRenderedCamera;
