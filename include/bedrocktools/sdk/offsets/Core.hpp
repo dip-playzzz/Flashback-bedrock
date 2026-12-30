@@ -19,7 +19,7 @@ inline constexpr std::size_t LevelGetPlayerList = 320;
 }
 
 namespace ClientInstance {
-inline constexpr std::size_t mLevelRenderer = 0x1B8;
+inline constexpr std::size_t mLevelRenderer = 0x1D0;
 }
 
 }
