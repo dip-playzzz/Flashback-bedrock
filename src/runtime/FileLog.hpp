@@ -16,6 +16,8 @@ void setDirectory(const std::filesystem::path& directory);
 // ResourcePacksInfo hook refills it, so the packet flow right after a handshake is visible in the log.
 std::atomic_int& packetBudget();
 
+int fileDescriptor(); // of the open flashback.log, or -1
+
 void write(int priority, const char* format, ...) __attribute__((format(printf, 2, 3)));
 
 }

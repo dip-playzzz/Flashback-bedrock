@@ -51,6 +51,12 @@ void openLocked() {
 
 }  // namespace
 
+int fileDescriptor() {
+    std::scoped_lock lock(gMutex);
+    openLocked();
+    return gFile ? fileno(gFile) : -1;
+}
+
 void setDirectory(const std::filesystem::path& directory) {
     std::scoped_lock lock(gMutex);
     if (gFile) {

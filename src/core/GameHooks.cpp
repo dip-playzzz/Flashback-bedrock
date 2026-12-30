@@ -1,3 +1,4 @@
+#include "runtime/CrashLog.hpp"
 #include "runtime/FileLog.hpp"
 #include <android/log.h>
 #include "GameHooks.hpp"
@@ -101,6 +102,7 @@ void resourcePacksInfoHandleDetour(void* dispatcher, void* networkIdentifier, vo
     PacketHandleEvent event{PacketHandleKind::ResourcePacksInfo, networkIdentifier, networkCallback, &packet};
     bus().publish(event);
     bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: handing %s packet to the game", event.packet && *event.packet ? "a" : "no");
+    bedrocktools::crashlog::install(bedrocktools::log::fileDescriptor());
     if (resourcePacksInfoHandleOriginal) resourcePacksInfoHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
     bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePacksInfo: game handler returned");
 }
@@ -109,6 +111,7 @@ void resourcePackStackHandleDetour(void* dispatcher, void* networkIdentifier, vo
     bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: packet=%d", packet ? 1 : 0);
     PacketHandleEvent event{PacketHandleKind::ResourcePackStack, networkIdentifier, networkCallback, &packet};
     bus().publish(event);
+    bedrocktools::crashlog::install(bedrocktools::log::fileDescriptor());
     if (resourcePackStackHandleOriginal) resourcePackStackHandleOriginal(dispatcher, networkIdentifier, networkCallback, packet);
     bedrocktools::log::write(ANDROID_LOG_INFO, "hook ResourcePackStack: game handler returned");
 }
