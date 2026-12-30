@@ -1,3 +1,4 @@
+// Changed by dip-playzzz (2026): offsets for 1.26.71.
 #include <android/log.h>
 #include "runtime/FileLog.hpp"
 #include "ReplayRuntime.hpp"
@@ -199,8 +200,8 @@ bool installBlockChangedHook() {
     Dl_info image{};
     if (!target || !dladdr(target, &image) || !image.dli_fbase) return false;
     const auto imageBase = reinterpret_cast<std::uintptr_t>(image.dli_fbase);
-    constexpr std::uintptr_t BlockChangedOffset = 0x1037b558;  // 26.66 (was 0x1037b010)
-    constexpr std::uintptr_t DimensionIdOffset = 0x1037163c;  // 26.66 (was 0x103710f4)
+    constexpr std::uintptr_t BlockChangedOffset = 0xfccf740;  // 26.71 (was 0x1037b558)
+    constexpr std::uintptr_t DimensionIdOffset = 0xfcc532c;  // 26.71 (was 0x1037163c)
     const auto dimensionTarget = reinterpret_cast<std::uintptr_t>(table[bedrocktools::sdk::offsets::VTable::BlockSource_getDimensionId]);
     if (reinterpret_cast<std::uintptr_t>(target) != imageBase + BlockChangedOffset
         || dimensionTarget != imageBase + DimensionIdOffset) {
